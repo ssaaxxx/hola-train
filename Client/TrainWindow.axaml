@@ -1,0 +1,262 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:game="using:Hola.Train" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Hola.Train.TrainWindow" x:ClassModifier="internal" Title="果果号" Icon="/Train.ico" Width="1140" Height="772"
+        WindowStartupLocation="CenterScreen" MinWidth="850" MinHeight="640"
+        ExtendClientAreaToDecorationsHint="True" ExtendClientAreaChromeHints="NoChrome"
+        ExtendClientAreaTitleBarHeightHint="50" Padding="{Binding OffScreenMargin, RelativeSource={RelativeSource Self}}"
+        FontFamily="Microsoft YaHei UI, Microsoft YaHei, Segoe UI" FontSize="14">
+  <Window.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Light">
+          <SolidColorBrush x:Key="Page">#F3D798</SolidColorBrush>
+          <SolidColorBrush x:Key="Paper">#FFE8B1</SolidColorBrush>
+          <SolidColorBrush x:Key="Ink">#482D22</SolidColorBrush>
+          <SolidColorBrush x:Key="Muted">#765137</SolidColorBrush>
+          <SolidColorBrush x:Key="Edge">#D5A660</SolidColorBrush>
+          <SolidColorBrush x:Key="Wash">#E5F0D8</SolidColorBrush>
+          <SolidColorBrush x:Key="Green">#20644F</SolidColorBrush>
+          <SolidColorBrush x:Key="Warm">#A54C24</SolidColorBrush>
+          <SolidColorBrush x:Key="Map">#D8EAC2</SolidColorBrush>
+          <SolidColorBrush x:Key="HoverWash">#1D226240</SolidColorBrush>
+          <SolidColorBrush x:Key="PressWash">#38226240</SolidColorBrush>
+          <SolidColorBrush x:Key="FocusInk">#126E82</SolidColorBrush>
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Dark">
+          <SolidColorBrush x:Key="Page">#162827</SolidColorBrush>
+          <SolidColorBrush x:Key="Paper">#243A38</SolidColorBrush>
+          <SolidColorBrush x:Key="Ink">#FFF8DE</SolidColorBrush>
+          <SolidColorBrush x:Key="Muted">#BECBBF</SolidColorBrush>
+          <SolidColorBrush x:Key="Edge">#465D52</SolidColorBrush>
+          <SolidColorBrush x:Key="Wash">#305244</SolidColorBrush>
+          <SolidColorBrush x:Key="Green">#9EE6BC</SolidColorBrush>
+          <SolidColorBrush x:Key="Warm">#FFC587</SolidColorBrush>
+          <SolidColorBrush x:Key="Map">#273F38</SolidColorBrush>
+          <SolidColorBrush x:Key="HoverWash">#1C96E6B4</SolidColorBrush>
+          <SolidColorBrush x:Key="PressWash">#3496E6B4</SolidColorBrush>
+          <SolidColorBrush x:Key="FocusInk">#96E4FF</SolidColorBrush>
+        </ResourceDictionary>
+      </ResourceDictionary.ThemeDictionaries>
+      <!-- Fluent otherwise paints the presenter a second time over the pixel artwork. -->
+      <ControlTheme x:Key="{x:Type Button}" TargetType="Button">
+        <Setter Property="MinHeight" Value="36"/>
+        <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+        <Setter Property="Padding" Value="13,6,13,8"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+        <Setter Property="HorizontalContentAlignment" Value="Center"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="ToolTip.ShowDelay" Value="360"/>
+        <Setter Property="FocusAdorner" Value="{x:Null}"/>
+        <Setter Property="Template">
+          <ControlTemplate>
+            <Grid Background="Transparent">
+              <game:Bezel Face="button" IsHitTestVisible="False"/>
+              <Border x:Name="Highlight" IsHitTestVisible="False" Margin="4,4,4,5" CornerRadius="2"/>
+              <ContentPresenter x:Name="PART_ContentPresenter" Content="{TemplateBinding Content}"
+                  ContentTemplate="{TemplateBinding ContentTemplate}" Padding="{TemplateBinding Padding}"
+                  VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
+                  HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"/>
+              <Border x:Name="Focus" Margin="1" CornerRadius="3" IsHitTestVisible="False"/>
+            </Grid>
+          </ControlTemplate>
+        </Setter>
+      </ControlTheme>
+    </ResourceDictionary>
+  </Window.Resources>
+  <Window.Styles>
+    <Style Selector="Grid#Rail:not(.shortcuts) game|Bezel.keycap">
+      <Setter Property="IsVisible" Value="False"/>
+    </Style>
+    <Style Selector="ToolTip">
+      <Setter Property="FontFamily" Value="Microsoft YaHei UI, Microsoft YaHei, Segoe UI"/>
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+      <Setter Property="Padding" Value="12,8,12,9"/>
+      <Setter Property="MaxWidth" Value="340"/>
+      <Setter Property="Template">
+        <ControlTemplate>
+          <game:Bezel Face="button" Padding="{TemplateBinding Padding}">
+            <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}"
+                              ContentTemplate="{TemplateBinding ContentTemplate}" TextWrapping="Wrap"/>
+          </game:Bezel>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="TextBox">
+      <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+      <Setter Property="Background" Value="{DynamicResource Page}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource Edge}"/>
+      <Setter Property="BorderThickness" Value="2"/>
+      <Setter Property="CornerRadius" Value="3"/>
+      <Setter Property="MinHeight" Value="40"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+      <Setter Property="Padding" Value="10,5"/>
+    </Style>
+    <Style Selector="TextBox:focus /template/ Border#PART_BorderElement, TextBox:pointerover /template/ Border#PART_BorderElement">
+      <Setter Property="BorderBrush" Value="{DynamicResource Green}"/>
+      <Setter Property="Background" Value="{DynamicResource Page}"/>
+    </Style>
+    <Style Selector="Slider:horizontal">
+      <Setter Property="Height" Value="32"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Grid Background="Transparent">
+            <Border Background="#44201912" BorderBrush="{DynamicResource Edge}" BorderThickness="1"
+                    Height="10" CornerRadius="2" Margin="0,0,0,1"/>
+            <Track Name="PART_Track" Minimum="{TemplateBinding Minimum}" Maximum="{TemplateBinding Maximum}"
+                   Orientation="{TemplateBinding Orientation}" Value="{TemplateBinding Value, Mode=TwoWay}">
+              <Track.DecreaseButton>
+                <RepeatButton Name="PART_DecreaseButton" Focusable="False" MinHeight="0" Padding="0"
+                              HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
+                  <RepeatButton.Template>
+                    <ControlTemplate>
+                      <Grid Background="Transparent">
+                        <Border Height="10" Margin="0,0,0,1" Background="#50945A" CornerRadius="2,0,0,2"
+                                BorderBrush="#295451" BorderThickness="1">
+                          <Border Background="#A7D876" Height="2" VerticalAlignment="Top"/>
+                        </Border>
+                      </Grid>
+                    </ControlTemplate>
+                  </RepeatButton.Template>
+                </RepeatButton>
+              </Track.DecreaseButton>
+              <Track.IncreaseButton>
+                <RepeatButton Name="PART_IncreaseButton" Focusable="False" Padding="0" MinHeight="0"
+                              HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
+                  <RepeatButton.Template>
+                    <ControlTemplate><Border Background="Transparent"/></ControlTemplate>
+                  </RepeatButton.Template>
+                </RepeatButton>
+              </Track.IncreaseButton>
+              <Track.Thumb>
+                <Thumb Width="20" Height="24">
+                  <Thumb.Template>
+                    <ControlTemplate>
+                      <Border Name="Knob" Background="#FFB842" CornerRadius="3" BorderBrush="#5A351F" BorderThickness="2">
+                        <Border BorderThickness="2,3,2,3" BorderBrush="#FFE48A">
+                          <Border Background="#9D4A26" Width="3" Height="8"/>
+                        </Border>
+                      </Border>
+                    </ControlTemplate>
+                  </Thumb.Template>
+                </Thumb>
+              </Track.Thumb>
+            </Track>
+          </Grid>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="Slider:focus-visible /template/ Thumb /template/ Border#Knob, Slider:pointerover /template/ Thumb /template/ Border#Knob">
+      <Setter Property="BorderBrush" Value="{DynamicResource Green}"/>
+      <Setter Property="Background" Value="#FFDA5D"/>
+    </Style>
+    <Style Selector="TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+      <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+    </Style>
+    <Style Selector="Button.on /template/ game|Bezel"><Setter Property="Face" Value="marked"/></Style>
+    <Style Selector="Button.action /template/ game|Bezel"><Setter Property="Face" Value="stamp"/></Style>
+    <Style Selector="Button.go /template/ game|Bezel"><Setter Property="Face" Value="coin"/></Style>
+    <Style Selector="Button.night /template/ game|Bezel"><Setter Property="Face" Value="rim"/></Style>
+    <Style Selector="Button.plate /template/ game|Bezel"><Setter Property="Face" Value="blueprint"/></Style>
+    <Style Selector="Button.ready /template/ game|Bezel"><Setter Property="Face" Value="sign"/></Style>
+    <Style Selector="Button.print /template/ game|Bezel, Button.ink /template/ game|Bezel,
+                     Button.landmark /template/ game|Bezel, Button.postcard /template/ game|Bezel,
+                     Button.hud /template/ game|Bezel, Button.caption /template/ game|Bezel">
+      <Setter Property="IsVisible" Value="False"/>
+    </Style>
+    <Style Selector="Button.caption">
+      <Setter Property="Width" Value="36"/><Setter Property="Height" Value="44"/>
+      <Setter Property="Padding" Value="0"/><Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets"/>
+      <Setter Property="FontSize" Value="11"/><Setter Property="Foreground" Value="#FFF2CA"/>
+    </Style>
+    <Style Selector="Button.caption TextBlock">
+      <Setter Property="Foreground" Value="#FFF2CA"/>
+    </Style>
+    <Style Selector="Button.ink, Button.postcard">
+      <Setter Property="ClipToBounds" Value="False"/>
+    </Style>
+    <Style Selector="Button:pointerover:not(:disabled) /template/ Border#Highlight">
+      <Setter Property="Background" Value="#1FFFF3AB"/>
+    </Style>
+    <Style Selector="Button:pressed:not(:disabled) /template/ Border#Highlight">
+      <Setter Property="Background" Value="#3C301809"/>
+    </Style>
+    <Style Selector="Button.print:pointerover:not(:disabled) /template/ Border#Highlight,
+                     Button.print:pressed:not(:disabled) /template/ Border#Highlight">
+      <Setter Property="Margin" Value="1"/>
+      <Setter Property="Background" Value="{DynamicResource HoverWash}"/>
+    </Style>
+    <Style Selector="Button.print:pressed:not(:disabled) /template/ Border#Highlight">
+      <Setter Property="Background" Value="{DynamicResource PressWash}"/>
+    </Style>
+    <Style Selector="Button.ink /template/ Border#Highlight, Button.landmark /template/ Border#Highlight">
+      <Setter Property="Height" Value="2"/>
+      <Setter Property="VerticalAlignment" Value="Bottom"/>
+      <Setter Property="Margin" Value="1,0,1,0"/>
+      <Setter Property="CornerRadius" Value="0"/>
+      <Setter Property="ZIndex" Value="1"/>
+    </Style>
+    <Style Selector="Button.ink:pointerover:not(:disabled) /template/ Border#Highlight">
+      <Setter Property="Background" Value="{DynamicResource Green}"/>
+    </Style>
+    <Style Selector="Button.ink:pressed:not(:disabled) /template/ Border#Highlight">
+      <Setter Property="Background" Value="{DynamicResource Warm}"/>
+    </Style>
+    <Style Selector="Button.landmark:pointerover:not(:disabled) /template/ Border#Highlight,
+                     Button.landmark:pressed:not(:disabled) /template/ Border#Highlight">
+      <Setter Property="Width" Value="24"/>
+      <Setter Property="Height" Value="3"/>
+      <Setter Property="Background" Value="#FFDC74"/>
+    </Style>
+    <Style Selector="Button.landmark:pressed:not(:disabled) /template/ Border#Highlight">
+      <Setter Property="Background" Value="#FFF9C5"/>
+    </Style>
+    <Style Selector="Button.postcard:pointerover:not(:disabled) /template/ Border#Highlight,
+                     Button.postcard:pressed:not(:disabled) /template/ Border#Highlight">
+      <Setter Property="Margin" Value="-3"/>
+      <Setter Property="Background" Value="{x:Null}"/>
+      <Setter Property="BorderThickness" Value="2"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource Green}"/>
+      <Setter Property="ZIndex" Value="1"/>
+    </Style>
+    <Style Selector="Button.postcard:pressed:not(:disabled) /template/ Border#Highlight">
+      <Setter Property="BorderBrush" Value="{DynamicResource Warm}"/>
+    </Style>
+    <Style Selector="Button.close:pointerover:not(:disabled) /template/ Border#Highlight">
+      <Setter Property="Background" Value="#BC3D32"/>
+    </Style>
+    <Style Selector="Button.close:pressed:not(:disabled) /template/ Border#Highlight">
+      <Setter Property="Background" Value="#8C291D"/>
+    </Style>
+    <Style Selector="Button:focus-visible /template/ Border#Focus">
+      <Setter Property="BorderThickness" Value="2"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource FocusInk}"/>
+    </Style>
+    <Style Selector="Button.hud:focus-visible /template/ Border#Focus, Button.caption:focus-visible /template/ Border#Focus">
+      <Setter Property="BorderBrush" Value="#FFE384"/>
+    </Style>
+    <Style Selector="Button.ink:focus-visible /template/ Border#Focus, Button.postcard:focus-visible /template/ Border#Focus">
+      <Setter Property="Margin" Value="-3"/>
+    </Style>
+    <Style Selector="Button:disabled">
+      <Setter Property="Opacity" Value="0.68"/>
+      <Setter Property="Cursor" Value="Arrow"/>
+    </Style>
+  </Window.Styles>
+  <LayoutTransformControl x:Name="Board">
+    <Grid x:Name="Root" RowDefinitions="56,*,70" Background="{DynamicResource Page}">
+      <game:Bezel Face="plank" Grid.RowSpan="3"/>
+      <ContentControl x:Name="View" Grid.Row="1" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
+      <Grid x:Name="Grip" Background="Transparent" ColumnDefinitions="Auto,*,Auto" Margin="0,1,10,0"/>
+      <Grid x:Name="Rail" Grid.RowSpan="3" HorizontalAlignment="Center" VerticalAlignment="Bottom" ColumnSpacing="3"/>
+      <Grid x:Name="Mask" Grid.RowSpan="3" Background="#890E2522" IsVisible="False"/>
+      <Border x:Name="Toast" Grid.RowSpan="3" Background="#FC422B23" HorizontalAlignment="Center"
+              VerticalAlignment="Top" Margin="10,8" Padding="10,7" CornerRadius="9"
+              IsHitTestVisible="False" IsVisible="False">
+        <TextBlock x:Name="Feedback" FontSize="13" TextAlignment="Center" Foreground="#FFF6D9" FontWeight="DemiBold" TextWrapping="Wrap"/>
+      </Border>
+    </Grid>
+  </LayoutTransformControl>
+</Window>

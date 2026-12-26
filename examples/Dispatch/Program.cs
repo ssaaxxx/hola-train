@@ -1,19 +1,5 @@
 using Hola.Train;
 
-if (args is ["check"])
-{
-    RouteAudit.Run();
-    DispatchAudit.Run();
-    EconomyAudit.Run();
-    Console.WriteLine("PASS  路线、手动调度与经营规则");
-    return 0;
-}
-if (args.Length != 0)
-{
-    Console.Error.WriteLine("比较两条路线请运行 dotnet run，验证规则请运行 dotnet run -- check。");
-    return 2;
-}
-
 // 两次从同一初始条件发车，只调整停站顺序。中途不补载，方便核对每一站的交付。
 TrainLoad[] orders = [new('A', "passenger", 10), new('B', "passenger", 5), new('B', "freight", 11)];
 RunTrip("AB", orders);
