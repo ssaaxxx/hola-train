@@ -9,3 +9,8 @@ obj/
 .env
 .env.*
 artifacts/
+Saves/
+*.pfx
+*.pem
+*.key
+*.userprefs

@@ -1,55 +1,49 @@
 # Hola Train · 果果号
 
-果果号是一款铁路经营游戏。这里开放了正式游戏使用的行车规则、指令定义和可独立运行的模拟程序。你可以改变配载、尝试不同的线路，也可以只提一个让玩家更想动脑的点子。
+从果果镇发车，把旅客和货物送到山林、麦田与海港。你来决定列车的编组、下一站停在哪里，以及是先跑短途，还是留出座位接一批远客。
 
-[试做一个点子](IDEAS.md) · [参与共创](CONTRIBUTING.md) · [MIT 许可证](LICENSE)
+![果果号从果果镇出发，前往松林镇](docs/first-trip.png)
 
-## 一车订单，两种走法
+## 跑第一趟车
 
-果果镇有 10 名旅客要去松林镇，另有 5 名旅客和 11 吨货物要去麦田村。两站都能直达，先去哪一站能更早收到第一笔金币？把所有订单送完，收入还一样吗？
+准备好 Windows x64 和 .NET 11 SDK，在仓库根目录运行以下命令。首次构建需要还原 Avalonia 依赖。
 
-准备好 .NET 11 SDK，在仓库根目录运行下面的命令。示例使用内存中的新列车，无需登录、连接游戏服务或安装第三方包。
-
-```sh
+```powershell
 dotnet run
 ```
 
-两次都从果果镇出发，只在起点装车。每站显示车上剩余的客货、锁定的报价和到站实收。按当前默认编组和订单，会得到以下结果。
+游戏窗口和本机开发服会一起启动。点右下角「发车」，列车装好客货后就会出站。点「订单」查看每站待收的金币与科技点。想试自己的装车方案，选「手动调度」。按 F1 打开列车长手册，按 M 静音。
 
-| 先到 | 首次交付 | 第一笔收入 | 送完全部订单 | 总收入 |
-| --- | ---: | ---: | ---: | ---: |
-| 松林镇 A | 192 秒 | 38 金币 | 300 秒 | 102.5 金币 |
-| 麦田村 B | 156 秒 | 64.5 金币 | 266 秒 | 102.5 金币 |
+## 你想给果果号加点什么
 
-麦田村优先能早 34 秒送完。订单在出发时定价，改变送达顺序不会给这批订单重新报价。两条路线的终点不同，如果还要接下一批货，哪条更合适就要看下一站的需求了。
-
-## 试试你的想法
-
-打开 [Lab/Program.cs](Lab/Program.cs)，把去松林镇的 10 人改成 20 人，重新运行。观察第一笔收入、用时和第二站尚未交付的人数。想试更多组合，可以用 `TrainGame.LoadOptions` 查询当前客货余量和车厢容量，用 `PreviewDispatch` 预演下一段。
-
-改完后，松林镇的订单应值 76 金币，两条路线都能收回 140.5 金币。先去麦田村用 268 秒，先去松林镇用 303 秒。试着解释为什么旅客变多后，路线的时间差也变了。
-
-## 代码地图
-
-| 想研究什么 | 从哪里开始 |
+| 想做的事 | 对应源码 |
 | --- | --- |
-| 多站订单、配载、车厢余量 | [手动调度](Engine/Dispatch.cs) · [自动装载](Engine/Loading.cs) · [调度检查](Checks/DispatchAudit.cs) |
-| 停站、改线、环线 | [铁路网络](Engine/Routing.cs) · [到站结算](Engine/Operation.cs) · [路线检查](Checks/RouteAudit.cs) |
-| 车型、研究、城市、经济平衡 | [目录](Engine/Catalog.cs) · [车间](Engine/Workshop.cs) · [经济检查](Checks/EconomyAudit.cs) |
-| 指令、存档、离线补算 | [指令格式](Protocol/TrainProtocol.cs) · [执行规则](Engine/TrainState.cs) · [存档校验](Engine/Validation.cs) |
+| 画一列新车、给沿线增加风景 | [车辆](Client/Art/RollingStock.cs) · [场景和动画](Client/Art/TrainScene.cs) |
+| 改进车票、地图或手动调度 | [车票](Client/Dashboard.cs) · [地图](Client/RailMap.cs) · [配载](Client/DispatchBoard.cs) |
+| 调整车轮声和列车电台 | [音效](Client/Audio/RailEffects.cs) · [电台](Client/Audio/RailPlaylist.cs) |
+| 试验新线路、需求与收益 | [线路](Engine/Routing.cs) · [装载与定价](Engine/Loading.cs) · [车型和科技](Engine/Catalog.cs) |
+| 研究断线重连与重复指令 | [指令](Protocol/TrainProtocol.cs) · [客户端同步](Client/GameSession.cs) · [服务端结算](Server/TrainSettlement.cs) |
 
-改动后运行三组检查。出现失败时，从报错的场景开始核对。
+从[三道共创题](IDEAS.md)或[一车订单，两种走法](examples/Dispatch/README.md)开始。也欢迎用[玩法提案](.github/ISSUE_TEMPLATE/idea.md)描述一个你希望玩家能做的选择。正式版可以直接采用这里的界面、引擎、协议和结算源码。详见[贡献指南](CONTRIBUTING.md)。
 
-```sh
-dotnet run -- check
+## 开发服与存档
+
+启动时客户端会拉起独立的[开发服进程](Development/DevelopmentServer.cs)。两者通过本机管道传递指令和回执，无需账号、端口或额外数据库。服务端按自己的时间推进列车、核对版本与操作编号，在写入成功后返回结果。退出游戏时开发服随之关闭。
+
+数据在游戏可执行文件旁的 `Saves/` 中，与当前终端目录无关。使用 `dotnet run` 时通常在 `bin/Debug/net11.0-windows/Saves/`。更换构建配置、清理构建产物或迁移电脑前，请先退出游戏并备份整个目录。
+
+- `train.json` 保存列车进度和回执，`settings.json` 保存外观、音量和待确认操作。上一次有效写入保留为 `.bak`。
+- 同一个目录只允许一局游戏写入。遇到权限问题，请将整个应用文件夹放在可写位置。
+- 开发服只用于本机试玩。正式账号、线上存档、排行榜、社交分享和自动更新由官方平台提供。开发服进度与线上进度相互独立。
+
+## 检查改动
+
+在仓库根目录执行。窗口检查使用临时目录和静音输出，约需一分钟。
+
+```powershell
+dotnet run --project Checks
+dotnet run --project DesktopChecks
+dotnet run --project examples/Dispatch
 ```
 
-## 你的改动怎样进入游戏
-
-用 [Issue](.github/ISSUE_TEMPLATE/idea.md) 描述玩家会遇到的选择，或通过 [Pull Request](.github/pull_request_template.md) 提交原型和检查结果。维护者会评审玩法、数值与存档兼容性，将采纳的规则接入正式客户端和服务端，再安排试玩和发布。欢迎告诉我们你希望使用的署名。
-
-本仓库提供命令行模拟。图形客户端、线上存档、登录服务和游戏素材由官方另行维护。这里的实验不会改变你的游戏进度。
-
-## 许可
-
-本仓库按 [MIT License](LICENSE) 授权。Copyright (c) 2026 Hola Train contributors.
+[MIT License](LICENSE) · Copyright (c) 2026 Hola Train contributors

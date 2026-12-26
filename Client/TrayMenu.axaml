@@ -1,0 +1,44 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:game="using:Hola.Train" x:Class="Hola.Desktop.TrayMenu" Title="果果号"
+        SystemDecorations="None" CanResize="False" ShowInTaskbar="False" Topmost="True"
+        WindowStartupLocation="Manual" Background="Transparent" TransparencyLevelHint="Transparent"
+        TransparencyBackgroundFallback="#234942" Width="180" SizeToContent="Height"
+        FontFamily="Microsoft YaHei UI, Microsoft YaHei, Segoe UI">
+  <Window.Styles>
+    <Style Selector="Button">
+      <Setter Property="HorizontalAlignment" Value="Stretch"/>
+      <Setter Property="Padding" Value="12,8"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border x:Name="Plate" Background="Transparent" CornerRadius="3" Padding="{TemplateBinding Padding}">
+            <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}"/>
+          </Border>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="Button:pointerover /template/ Border#Plate, Button:focus-visible /template/ Border#Plate">
+      <Setter Property="Background" Value="#37665D"/>
+    </Style>
+    <Style Selector="Button:pressed /template/ Border#Plate">
+      <Setter Property="Background" Value="#173A34"/>
+    </Style>
+  </Window.Styles>
+  <game:Bezel Face="sign" Padding="8">
+    <StackPanel KeyboardNavigation.TabNavigation="Cycle" TextElement.FontSize="14" Spacing="3">
+      <Button x:Name="OpenButton" AutomationProperties.Name="打开果果号" Foreground="#FFDD81" FontWeight="Bold">
+        <StackPanel Orientation="Horizontal" Spacing="12">
+          <PathIcon Width="16" Height="16" Data="M3,1 L16,9 L3,17 Z"/>
+          <TextBlock Text="打开果果号"/>
+        </StackPanel>
+      </Button>
+      <Border Height="1" Margin="10,0" Background="#587567"/>
+      <Button x:Name="ExitButton" AutomationProperties.Name="退出果果号" Foreground="#FFF6D9">
+        <StackPanel Orientation="Horizontal" Spacing="12">
+          <PathIcon Width="16" Height="16" Data="M3,2 H11 V4 H5 V14 H11 V16 H3 Z M12,4 L17,9 L12,14 V10 H8 V8 H12 Z"/>
+          <TextBlock Text="退出果果号"/>
+        </StackPanel>
+      </Button>
+    </StackPanel>
+  </game:Bezel>
+</Window>
