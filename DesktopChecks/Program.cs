@@ -66,6 +66,14 @@ internal static class DesktopChecks
             await Task.Delay(90);
             for (int i = 0; i < 100 && w.Profile.Pending.Count > 0; i++) await Task.Delay(50);
         }
+        async Task SyncProgress()
+        {
+            // Manual checkpoints do not enter Profile.Pending. Wait for the acknowledged sync
+            // to close the dialog before sending another command or reopening the save.
+            await Click("同步进度");
+            for (int i = 0; i < 200 && w.Mask.IsVisible; i++) await Task.Delay(50);
+            if (w.Mask.IsVisible) throw new TimeoutException("Progress sync did not close the development server dialog.");
+        }
         async Task Shot(string name)
         {
             if (output == null) return;
@@ -86,7 +94,7 @@ internal static class DesktopChecks
             await Shot("home");
             await Click("本机开发服");
             await Shot("save");
-            await Click("同步进度");
+            await SyncProgress();
             await Click("发车");
             for (int i = 0; i < 400 && !w.Game.Moving; i++) await Task.Delay(100);
             if (!w.Game.Moving) throw new Exception("Train did not leave");
@@ -106,7 +114,7 @@ internal static class DesktopChecks
             await Click("返回运营记录");
             await Click("关闭");
             await Click("本机开发服");
-            await Click("同步进度");
+            await SyncProgress();
             w.Close();
             w = Open();
             w.Show();
