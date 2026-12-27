@@ -25,8 +25,10 @@ internal partial class TrainWindow
         Switch(1);
     }
 
-    private Control RailMap(string path)
+    private Control RailMap(Quote? draft, IReadOnlyList<DeliveryReceipt> arrivals)
     {
+        var path = editingRoute ? draft?.Path ?? "" : Game.Idle ? "" : Game.Manual ?
+            $"{Game.Station}{Game.Next}" : Game.Station + Game.RouteTail();
         var chart = new Grid { ClipToBounds = true };
         bool night = ActualThemeVariant == Avalonia.Styling.ThemeVariant.Dark;
         var next = TrainGame.Cities.FirstOrDefault(c => !Game.Unlocked(c.Id))?.Id;
@@ -56,6 +58,7 @@ internal partial class TrainWindow
             bool start = id == (editingRoute ? routeStart ?? origin : Game.Station);
             bool named = id == next;
             string hint;
+            string? candidate = null, collected = null;
             Control marker;
             if (open)
             {
@@ -81,12 +84,22 @@ internal partial class TrainWindow
                 }
                 var name = Text(c.Name, 14, start ? Deep : "Ink", true);
                 name.HorizontalAlignment = HorizontalAlignment.Center;
-                marker = Col(1, scene, name);
+                var income = DeliveryReceipt.AtStation(arrivals, id);
+                if (income.Count > 0)
+                {
+                    scene.Height = 23;
+                    scene.ClipToBounds = true;
+                    marker = Col(0, scene, name, StationFare(income.Coins));
+                    collected = $"{(repeat ? "首圈" : "全程")}到站 {income.Count} 次，共收 {income.Coins:#,0.##} 金币";
+                }
+                else marker = Col(1, scene, name);
                 if (editingRoute)
                 {
                     string role = start ? "线路起点" : orderIndex > 0 ? $"第 {orderIndex} 个目的地" :
                         index == 0 ? "接驳出发站" : index > 0 ? "自动经停" : c.Name;
-                    hint = $"{role}    {StationNotice(id) ?? "点击加站"}\n右键查看城市";
+                    var notice = StationNotice(id);
+                    if (notice == null) candidate = role;
+                    hint = $"{role}    {notice ?? "点击加站"}\n右键查看城市";
                 }
                 else
                 {
@@ -108,7 +121,8 @@ internal partial class TrainWindow
                 open ? start ? "go" : index >= 0 ? "on" : "tile" : named ? "plate" : "landmark",
                 open ? (editingRoute ? "选择" : "查看") + c.Name : $"累计 {c.UnlockKm:N0} 公里开放");
             tile.ContextRequested += (_, e) => { e.Handled = true; Landmark(id); };
-            Hint(tile, hint);
+            Hint(tile, collected == null ? hint : collected + "\n" + hint);
+            if (candidate != null) ToolTip.SetTip(tile, AdditionTip(id, draft, candidate, collected));
             tile.Width = open ? 66 : named ? 82 : 36;
             tile.Height = open ? 68 : 44;
             tile.Padding = open ? new Thickness(4, 4, 4, 6) : default;
@@ -130,13 +144,61 @@ internal partial class TrainWindow
 
         mapTrain = new MapTrain(Game);
         chart.Children.Add(mapTrain);
-        var dock = editingRoute ? RouteBar() : MapStatus();
+        var dock = editingRoute ? RouteBar(draft) : MapStatus();
         dock.VerticalAlignment = VerticalAlignment.Bottom;
         dock.Margin = new Thickness(12, 0, 12, 14);
         chart.Children.Add(dock);
         var frame = FrameBox(chart, "sign", 5);
         frame.Margin = new Thickness(14, 8, 14, 10);
         return frame;
+    }
+
+    private static Control StationFare(decimal coins)
+    {
+        var amount = Row(3, new Pixel("coin", 15), Text(Num(coins), 13, coins == 0 ? Soft : Gold, true));
+        var strip = Box(new Viewbox { Child = amount, Height = 18, StretchDirection = StretchDirection.DownOnly },
+            Deep, 1, 3);
+        strip.Name = "StationFare";
+        strip.Margin = new Thickness(-6, 1, -6, -5);
+        return strip;
+    }
+
+    private Control AdditionTip(char id, Quote? draft, string role, string? collected)
+    {
+        // Simulate only the station whose tooltip opens, never every marker on a redraw.
+        var tip = new Border { MinWidth = 244 };
+        tip.AttachedToVisualTree += (_, _) =>
+        {
+            if (tip.Child != null) return;
+            var arrivals = new List<DeliveryReceipt>();
+            var quote = Game.Preview(stops + id, repeat, strategy, routeStart, arrivals);
+            if (quote.Error != null) { tip.Child = Text(quote.Error, 13, "Warm"); return; }
+            var title = Side("*,Auto", 12, Text($"加站后  ·  {Station(id)}", 15, "Ink", true),
+                Row(4, new Pixel("clock", 17), Text(Clock(quote.Seconds), 13, "Muted")));
+            var previous = draft?.Error == null ? draft : null;
+            var content = Col(6);
+            if (collected != null) content.Children.Add(Text("当前" + collected, 13, "Muted"));
+            content.Children.Add(title);
+            var atStation = DeliveryReceipt.AtStation(arrivals, id);
+            content.Children.Add(Estimate(atStation.Count > 1 ? "本站合计" : "本站可收", atStation.Coins, null));
+            content.Children.Add(Estimate(EstimateLabel(quote), quote.Fare, previous?.Fare));
+            if (repeat)
+                content.Children.Add(Estimate("后续每小时", decimal.Round(quote.Hourly),
+                    previous == null ? null : decimal.Round(previous.Hourly)));
+            var prefix = role == Station(id) ? "" : role + "  ·  ";
+            content.Children.Add(Text(prefix + "点击加站，右键查看城市", 13, "Muted"));
+            tip.Child = content;
+        };
+        return tip;
+
+        static Control Estimate(string label, decimal value, decimal? before)
+        {
+            var amount = Row(6, new Pixel("coin", 18), Text(Num(value), 15, "Ink", true));
+            var change = value - before;
+            var delta = change is null ? "" : change == 0 ? "持平" : (change > 0 ? "+" : "−") + Num(Math.Abs(change.Value));
+            return Side("72,*,Auto", 10, Text(label, 13, "Muted"), amount,
+                Text(delta, 14, change > 0 ? "Green" : change < 0 ? "Warm" : "Muted", true));
+        }
     }
 
     private Control MapStatus()

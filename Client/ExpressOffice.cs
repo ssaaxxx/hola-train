@@ -127,46 +127,83 @@ internal partial class TrainWindow
     private void OfficePage(int page)
     {
         if (office is not { } data || account is not { } owner) { StationConsent(true); return; }
+        var entering = page == 1 && arrivalsBody == null;
         var body = new Border { VerticalAlignment = VerticalAlignment.Top };
         var tabs = Choices(["发车", "来访", "行程"], page, i => OfficePage(i));
-        tabs.Width = 205;
-        var heading = Side("Auto,*,Auto", 10, new Pixel("pin", 26),
-            Text(Station(data.Home) + (data.Open ? "站" : "站 · 已关闭"), 16, Cream, true),
-            Text($"今日发车  {data.Departures} / {Express.DailyDepartures}", 15, Gold, true));
-        var footer = Side("Auto,*,Auto", 10,
-            Link(data.Open ? "关闭车站" : "开放车站", () => StationConsent(!data.Open, page), "print"),
-            Link("刷新", () => OpenOffice(page), "print"), Link("返回", HideDialog));
-        ShowDialogCard("好友专列", body, footer, icon: "stamp", headerTools: tabs, width: 596,
-            subheader: FrameBox(heading, "sign", 12), fixedHeight: true, maxHeight: 498,
-            focus: new[] { "发车", "来访", "行程" }[page]);
+        tabs.Width = 238;
+        var quota = Text($"今日发车  {data.Departures} / {Express.DailyDepartures}", 14, "Muted", true);
+        quota.HorizontalAlignment = HorizontalAlignment.Center;
+        quota.VerticalAlignment = VerticalAlignment.Center;
+        var footer = Col(9, Box(new Border { Height = 1 }, "Edge", 0, 0),
+            Side("Auto,*,Auto", 10,
+                Row(4, new Pixel("pin", 22), Text(Station(data.Home) + "站", 15, "Ink", true),
+                    Link(data.Open ? "关闭车站" : "开放车站", () => StationConsent(!data.Open, page), "print")),
+                quota, Row(10, Link("刷新", () => OpenOffice(page), "print"), Link("返回", HideDialog))));
+        ShowDialogCard("好友专列", body, footer, icon: "stamp", headerTools: tabs, width: 646,
+            fixedHeight: true, maxHeight: 550, focus: new[] { "发车", "来访", "行程" }[page]);
         if (page == 1 && data.Open)
         {
             arrivalsBody = body;
             body.DetachedFromVisualTree += (_, _) => { if (arrivalsBody == body) arrivalsBody = null; };
         }
-        var active = data.Visits.FirstOrDefault(t => !t.Inbound && !t.Paid);
         if (page == 0 && data.Open)
         {
             _ = LoadFriendsAsync(body, owner, null);
             return;
         }
-        if (page == 0 && active == null)
+        var inbound = page == 1;
+        var visits = data.Visits.Where(t => t.Inbound == inbound && (page != 0 || !t.Paid)).ToArray();
+        if (visits.Length == 0)
         {
-            body.Child = Para("车站已关闭。重新开放后可以选择好友发车。");
+            var empty = Col(12, TrainStrip(), Text(inbound ? "还没有好友到站" : "还没有发出专列", 19, "Ink", true),
+                Para(!data.Open ? "车站已关闭。重新开放后，就可以和好友互发专列。" :
+                    inbound ? "好友到站后就能收到接待费。停靠的半小时里，还能为好友装上当地特产。" :
+                    "在发车页选择一位好友，开始第一趟长途旅行。"));
+            if (!inbound && data.Open) empty.Children.Add(Link("去发车", () => OfficePage(0), "action"));
+            foreach (var child in empty.Children) child.HorizontalAlignment = HorizontalAlignment.Center;
+            body.VerticalAlignment = VerticalAlignment.Center;
+            body.Child = empty;
             return;
         }
-        var list = Col(10);
-        var visits = page == 0 ? new[] { active! } : data.Visits.Where(t => t.Inbound == (page == 1)).ToArray();
-        if (visits.Length > 0)
+
+        var now = StationTime;
+        if (visits.Length == 1 && (!inbound || visits[0].Peer != null))
         {
-            long collected = visits.Where(t => t.Paid).Sum(VisitIncome);
-            list.Children.Add(Side("*,Auto", 10, Text($"最近 {visits.Length} 趟" + (page == 1 ? "来访" : "专列"), 14, "Muted"),
-                Text($"已收 {collected:#,0} 金币", 14, "Green", true)));
+            body.VerticalAlignment = VerticalAlignment.Center;
+            body.Child = VisitCard(visits[0], page, now, entering: entering);
+            return;
         }
-        if (visits.Length == 0)
-            list.Children.Add(Box(Col(9, new Pixel("stamp", 42), Text(page == 1 ? "还没有好友到站" : "还没有发出专列", 17, "Ink", true),
-                Para(page == 1 ? "好友到站后自动获得接待费。停靠的半小时内还可以装上返程特产。" : "选择一位好友，开启第一次长途旅行。")), "Wash", 18));
-        foreach (var t in visits) list.Children.Add(VisitCard(t, page));
+        // A paid visitor can still be at the platform. Show the first to leave first.
+        var list = Col(12);
+        var groups = visits.ToLookup(t => inbound ? t.Peer != null && now < t.Leaves : !t.Paid);
+        var current = groups[true].OrderBy(t => t.Leaves).ToArray();
+        if (inbound && current.Length > 1)
+            list.Children.Add(Text($"正在停靠    {current.Length} 趟", 16, "Ink", true));
+        foreach (var trip in current) list.Children.Add(VisitCard(trip, page, now, entering: entering));
+        var past = groups[false].ToArray();
+        if (past.Length > 0)
+        {
+            var history = inbound ? "来访记录" : "过往行程";
+            var title = Text($"{history}    {past.Length} 趟", 16, "Ink", true);
+            Control header = Side("*,Auto", 10, title,
+                Text($"已收 {past.Where(t => t.Paid).Sum(VisitIncome):#,0} 金币", 14, "Green", true));
+            if (current.Length > 0)
+            {
+                title.Text += "  ↓";
+                var jump = Fill(Btn(header, () =>
+                {
+                    if (list.FindAncestorOfType<ScrollViewer>() is { } scroll)
+                        scroll.Offset = new Vector(0, header.Bounds.Top);
+                }, "print", "查看" + history));
+                jump.Padding = default;
+                jump.MinHeight = 0;
+                jump.Height = 24;
+                header = jump;
+            }
+            header.Margin = new Thickness(0, 0, 12, 0);
+            list.Children.Add(header);
+            foreach (var trip in past) list.Children.Add(VisitCard(trip, page, now, compact: true));
+        }
         body.Child = list;
     }
 
@@ -180,12 +217,20 @@ internal partial class TrainWindow
         {
             var result = await Cloud.FriendsAsync(owner.Binding, after, request.Token);
             if (request.IsCancellationRequested || owner != account || office == null) return;
-            var column = Col(9);
-            var quote = Express.Fare(Game);
-            var busy = office.Visits.Any(t => !t.Inbound && !t.Paid);
-            column.Children.Add(Box(Col(6, Side("*,Auto", 10, Text(busy ? "专列运行中" : "往返 3 小时", 16, "Ink", true),
-                Text(busy ? "在行程中查看进度" : $"预计收入  {quote:#,0} 金币", 16, "Green", true)),
-                Para($"旅客 {Game.Seats} 人    货物 {Game.Capacity} 吨    ·    每位好友每天可到访一次", 13)), "Wash", 12));
+            var column = Col(10);
+            var active = office.Visits.FirstOrDefault(t => !t.Inbound && !t.Paid);
+            var summary = active == null
+                ? JourneyFigures("往返时长", Text("3 小时", 19, Cream, true),
+                    Game.Seats, (int)Game.Capacity, "预计运费", Express.Fare(Game))
+                : JourneyFigures("返回时间", Text(VisitTime(active.Departed, active.Returns), 19, Cream, true),
+                    active.Passengers, active.Tons, "预计运费", VisitIncome(active));
+            column.Children.Add(FrameBox(Col(0,
+                TrainStrip(active?.Engine ?? Game.EngineStage, active?.Cars ?? Game.Cars.ToArray()), summary), "sign", 6));
+            var stations = Side("*,Auto", 6, Text("好友车站", 16, "Ink", true), active == null
+                ? Text("每天可向每位好友发车一次", 13, "Muted")
+                : Link("查看行程", () => OfficePage(2), "print"));
+            stations.Margin = new Thickness(0, 0, 12, 0);
+            column.Children.Add(stations);
             if (result.Friends.Length == 0)
                 column.Children.Add(Para("暂时没有开放车站的好友。你和好友在 Hola Chat 互相发过消息，并都开放车站后，就能在这里发车。"));
             foreach (var f in result.Friends)
@@ -239,16 +284,14 @@ internal partial class TrainWindow
         var city = TrainGame.CityAt(quote.To);
         var order = Order("express") with { Peer = peer, Quote = quote };
         Action back = () => OfficePage(page);
-        var sign = FrameBox(Col(6, Side("*,Auto", 8,
-            Text($"{Station(quote.From)}   →   {city.Name}", 18, Cream, true),
-            Text($"{station.Level} 级车站", 14, Gold, true)),
-            Text((station.Landmark ? city.Landmark + "    ·    " : "") + city.Specialty +
-                $"    ·    已合作 {station.Completed} 趟", 13, Soft)), "sign", 14);
         var revenue = Side("*,*", 10,
             Box(Col(3, Text("我的运费", 13, "Muted"), Text($"+{quote.Fare:#,0} 金币", 17, "Green", true)), "Wash", 12),
             Box(Col(3, Text("好友接待费", 13, "Muted"), Text($"+{quote.Hosting:#,0} 金币", 17, "Green", true)), "Wash", 12));
-        var body = Col(10, sign, Side("*,Auto", 8, FellowName(name), Text("好友列车", 13, "Muted")),
-            TrainStrip(station.Engine, station.Cars, station.Completed, false),
+        var body = Col(12,
+            FrameBox(Col(0, JourneyRoute(quote.From, quote.To, "我的车站", name, "好友列车"),
+                TrainStrip(station.Engine, station.Cars)), "sign", 6),
+            Side("*,Auto", 8, Text($"{station.Level} 级车站    " + (station.Landmark ? city.Landmark + "    ·    " : "") + city.Specialty, 14, "Ink", true),
+                Text($"已合作 {station.Completed} 趟", 14, "Muted")),
             Text($"我的专列    {Game.Seats} 名旅客    {Game.Capacity} 吨货物", 14, "Ink", true), revenue,
             Para(station.Unavailable ?? "去程 90 分钟，停靠 30 分钟，返程 1 小时。装上当地特产，运费额外增加 10%。日常线路照常运行。", 13));
         var launch = Link("发出专列", () => SendVisit(order, 2), "action");
@@ -260,34 +303,91 @@ internal partial class TrainWindow
     private static long VisitIncome(TrainVisit t) =>
         t.Inbound ? t.Hosting : t.Fare + (t.Special ? Express.ReturnBonus(t.Fare) : 0);
 
-    private Control VisitCard(TrainVisit t, int page)
+    private static Control JourneyRoute(char? from, char? to, string origin, string destination, string status)
     {
-        var now = StationTime;
-        bool stopped = now >= t.Arrives && now < t.Leaves;
-        var label = now < t.Arrives ? "前往好友车站" : stopped ? "到站停靠" : now < t.Returns ? "返程中" : "已返程";
-        var name = t.Name ?? "车站已隐藏";
-        var fare = VisitIncome(t);
-        var title = Side("*,Auto", 10, FellowName(name),
-            Text((t.Paid ? "已入账  +" : "预计  +") + $"{fare:#,0}", 16, "Green", true));
-        var card = Col(8, title);
-        if (t.Peer != null || !t.Inbound)
+        static Control End(string owner, char? station, bool right)
         {
-            card.Children.Add(TrainStrip(t.Engine, t.Cars, t.Partnership, t.Inbound && stopped));
-            var caption = t.Peer == null ? label : $"{Station(t.From)} → {Station(t.To)}    ·    {label}";
-            card.Children.Add(Side("*,Auto", 8, Text(caption, 14, "Ink", true),
-                Text($"{t.Passengers} 人  {t.Tons} 吨", 13, "Muted")));
+            var person = Text(owner, 15, Soft, true);
+            person.TextTrimming = TextTrimming.CharacterEllipsis;
+            Hint(person, owner);
+            var city = Text(station is char id ? Station(id) + "站" : "已隐藏", 21, Cream, true);
+            if (right) city.TextAlignment = person.TextAlignment = TextAlignment.Right;
+            return Col(2, person, city);
         }
-        var due = now < t.Arrives ? t.Arrives : stopped ? t.Leaves : t.Returns;
-        var note = t.Special && t.Peer != null ? TrainGame.CityAt(t.To).Specialty.Split('和')[^1] + "已装车  ·  返程 +10%" :
-            t.Peer != null && now >= t.Leaves ? "已自动配货  ·  " + Express.Badge(t.Partnership) :
-            t.Peer != null ? Express.Badge(t.Partnership) + $"  ·  合作第 {t.Partnership} 趟" : "按原报价结算";
-        var clockLabel = Text("", 13, "Muted");
-        card.Children.Add(Side("*,Auto", 8, Text(note, 13, "Green"), clockLabel));
+
+        static Control Line() => new Border { Height = 2, Background = Brush.Parse("#71998B") };
+        var direction = Side("*,Auto,*,Auto", 6, Line(), Text(status, 15, Gold, true), Line(), Text("▶", 12, Gold));
+        direction.VerticalAlignment = VerticalAlignment.Center;
+        var route = Side("*,200,*", 12, End(origin, from, false), direction, End(destination, to, true));
+        route.Margin = new Thickness(15, 6, 15, 10);
+        return route;
+    }
+
+    private static Control JourneyFigures(string timing, TextBlock clock, int passengers, int tons, string payment, long income)
+    {
+        static Control Figure(string icon, string label, TextBlock value)
+        {
+            var heading = Row(5, new Pixel(icon, 19), Text(label, 13, Soft));
+            heading.HorizontalAlignment = value.HorizontalAlignment = HorizontalAlignment.Center;
+            return Col(3, heading, value);
+        }
+        static Control Rule() => new Border { Width = 1, Height = 32, Background = Brush.Parse("#588579") };
+        var figures = Side("1.15*,Auto,*,Auto,*,Auto,1.35*", 4,
+            Figure("clock", timing, clock), Rule(),
+            Figure("passenger", "旅客", Text($"{passengers} 人", 18, Cream, true)), Rule(),
+            Figure("cargo", "货物", Text($"{tons} 吨", 18, Cream, true)), Rule(),
+            Figure("coin", payment, Text($"+{income:#,0}", 20, Gold, true)));
+        figures.Margin = new Thickness(5, 10, 5, 9);
+        return figures;
+    }
+
+    private static string VisitTime(DateTimeOffset departed, DateTimeOffset time)
+    {
+        var local = time.ToLocalTime();
+        return (local.Date > departed.ToLocalTime().Date ? "次日 " : "") + $"{local:HH:mm}";
+    }
+
+    private static Control VisitSchedule(TrainVisit trip, DateTimeOffset now, ScaleTransform progress)
+    {
+        Control Stop(string title, DateTimeOffset time)
+        {
+            bool reached = now >= time;
+            var mark = Box(new Border { Width = 10, Height = 10 }, reached ? "Green" : "Edge", 0, 2);
+            mark.HorizontalAlignment = HorizontalAlignment.Center;
+            var caption = Text($"{title}  {VisitTime(trip.Departed, time)}", 14, reached ? "Green" : "Muted", reached);
+            caption.HorizontalAlignment = HorizontalAlignment.Center;
+            return Col(5, mark, caption);
+        }
+        var fill = Box(new Border(), "Green", 0, 0);
+        fill.RenderTransformOrigin = RelativePoint.TopLeft;
+        fill.RenderTransform = progress;
+        var track = Side("*,6*,*", 0, new Border(), Box(fill, "Edge", 0, 0));
+        track.Height = 3;
+        track.Margin = new Thickness(0, 4, 0, 0);
+        track.VerticalAlignment = VerticalAlignment.Top;
+        return new Grid { Children = { track, Side("*,*,*,*", 0, Stop("发车", trip.Departed), Stop("到达", trip.Arrives),
+            Stop("离站", trip.Leaves), Stop("返回", trip.Returns)) } };
+    }
+
+    private Control VisitCard(TrainVisit t, int page, DateTimeOffset now, bool compact = false, bool entering = false)
+    {
+        bool stopped = now >= t.Arrives && now < t.Leaves;
+        bool returning = now >= t.Leaves;
+        bool completed = now >= t.Returns && t.Paid;
+        var name = t.Name ?? "车站已隐藏";
+        var (leg, since, due, timing, label) = now < t.Arrives
+            ? (1, t.Departed, t.Arrives, "到达倒计时", t.Inbound ? "正在来访" : "前往好友车站")
+            : stopped ? (2, t.Arrives, t.Leaves, "离站倒计时", "到站停靠")
+            : (3, t.Leaves, t.Returns, "返回倒计时", now < t.Returns ? "返程中" : completed ? "已返回" : "等待结算");
+        var progress = new ScaleTransform();
+        var clock = Text("", compact ? 14 : 20, compact ? "Muted" : Cream, true);
         void Tick()
         {
             var left = (due - StationTime).TotalSeconds;
-            clockLabel.Text = left > 0 ? Clock(left) + " 后" + (due == t.Arrives ? "到达" : due == t.Leaves ? "离站" : "返回")
-                : $"{t.Departed.ToLocalTime():MM-dd HH:mm} 发车";
+            // The four stops are evenly spaced, but each leg has its own duration.
+            progress.ScaleX = (leg - Math.Clamp(left / (due - since).TotalSeconds, 0, 1)) / 3;
+            clock.Text = left > 0 ? (compact ? timing + "  " : "") + Clock(left)
+                : due < t.Returns ? "即将刷新" : t.Paid ? "已返回" : "结算中";
         }
         Tick();
         if (due > now)
@@ -300,29 +400,85 @@ internal partial class TrainWindow
                 timer.Stop();
                 OpenOffice(page);
             };
-            clockLabel.AttachedToVisualTree += (_, _) => timer.Start();
-            clockLabel.DetachedFromVisualTree += (_, _) => timer.Stop();
+            clock.AttachedToVisualTree += (_, _) => timer.Start();
+            clock.DetachedFromVisualTree += (_, _) => timer.Stop();
         }
+
+        var fare = VisitIncome(t);
+        var product = t.Peer == null ? "" : TrainGame.CityAt(t.To).Specialty.Split('和')[^1];
+        var note = t.Peer == null ? "按原报价结算" :
+            t.Special ? product + "已装车  ·  " + (t.Inbound ? "好友运费 +10%" : "运费 +10%") :
+            returning ? "已自动配货" : "";
+        var actions = Row(8);
         if (t.Peer != null && t.Inbound)
         {
-            var actions = Row(8, Link("回访", () => ConfirmVisit(t.Peer, name, page)));
+            actions.Children.Add(Link("回访", () => ConfirmVisit(t.Peer, name, page)));
             if (stopped && !t.Special)
                 actions.Children.Add(Link("装上返程特产", () => SendVisit(Order("souvenir") with { TripId = t.TripId }, 1), "action"));
-            card.Children.Add(actions);
         }
-        return Box(card, t.Paid ? "Page" : "Wash", 13);
+
+        if (compact)
+        {
+            var date = $"{t.Departed.ToLocalTime():MM-dd HH:mm} 发车";
+            var route = t.Peer == null ? date : $"{Station(t.From)} → {Station(t.To)}    ·    {date}";
+            var load = t.Peer == null && t.Inbound ? "" : $"{t.Passengers} 人    {t.Tons} 吨    ·    ";
+            Control title = FellowName(name);
+            if (t.Peer != null || !t.Inbound)
+                title = Side("*,Auto", 8, title, ConsistSprite(t.Engine, t.Cars, 158, 22));
+            var info = Col(4, title, Text(route, 13, "Muted"), Text(load + note, 13, "Green"));
+            var amount = Text((t.Paid ? "已收  " : "预计  ") + $"+{fare:#,0}", 16, "Green", true);
+            return Box(Side("*,Auto,Auto", 12, info, Col(4, amount, clock), actions), "Page", 13);
+        }
+
+        var origin = t.Inbound ? name : "我的车站";
+        var destination = t.Inbound ? "我的车站" : t.Name ?? "好友车站";
+        char? to = t.Peer == null ? null : t.To;
+        var heading = returning ? JourneyRoute(to, t.From, destination, origin, label)
+            : JourneyRoute(t.From, to, origin, destination, label);
+        var payment = t.Inbound ? t.Paid ? "已收接待费" : "预计接待费" : t.Paid ? "已收运费" : "预计运费";
+        if (completed)
+        {
+            timing = "发车日期";
+            clock.Text = $"{t.Departed.ToLocalTime():M 月 d 日}";
+        }
+        var ticket = FrameBox(Col(0, heading, TrainStrip(t.Engine, t.Cars, entering && stopped),
+            JourneyFigures(timing, clock, t.Passengers, t.Tons, payment, fare)), "sign", 6);
+        var badge = Express.Badge(t.Partnership) + (t.Partnership > 1 ? $"  ·  合作第 {t.Partnership} 趟" : "");
+        var caption = t.Peer == null ? note : badge + (note.Length > 0 ? "    ·    " + note : "");
+        if (!t.Inbound && note.Length == 0)
+            actions.Children.Add(Text($"停靠时好友可装上{product}，运费增加 10%", 13, "Muted"));
+        var tail = Side("*,Auto", 8, Row(7, new Pixel("stamp", 23), Text(caption, 14, "Green", true)), actions);
+        tail.MinHeight = 36;
+        return Col(10, ticket, VisitSchedule(t, now, progress), tail);
     }
 
-    private Control TrainStrip(int engine, int[] cars, int partnership, bool visiting)
+    private static MiniTrain ConsistSprite(int engine, int[] cars, double width, double height)
     {
-        var train = Row(0, new Vehicle(-1, engine, 72));
-        foreach (var car in cars.Take(6)) train.Children.Add(new Vehicle(car, 0, 53));
-        if (cars.Length > 6) train.Children.Add(Text($" +{cars.Length - 6}", 13, partnership >= 2 ? Deep : "Muted"));
-        var siding = Box(train, partnership switch { >= 10 => "#F7D881", >= 5 => "#CDDCE4", >= 2 => "#C3E0BE", _ => "Paper" }, 6, 4);
-        siding.ClipToBounds = true;
+        var train = new MiniTrain(engine, cars, new SceneDetails(0, uint.MaxValue, 0));
+        var size = train.Fit(width, height);
+        train.Width = size.Width;
+        train.Height = size.Height;
+        return train;
+    }
+
+    private Control TrainStrip(int engine = -1, int[]? cars = null, bool visiting = false)
+    {
+        var track = new Grid
+        {
+            Width = ExpressPanorama.Span, Height = ExpressPanorama.Depth, ClipToBounds = true,
+            Children = { new ExpressPanorama() }
+        };
+        var scene = new Viewbox { Child = track, Stretch = Stretch.Uniform };
+        if (cars == null) return scene;
+        var train = ConsistSprite(engine, cars, ExpressPanorama.Span - 50, 53);
+        train.HorizontalAlignment = HorizontalAlignment.Center;
+        train.VerticalAlignment = VerticalAlignment.Bottom;
+        train.Margin = new Thickness(0, 0, 0, ExpressPanorama.Depth - ExpressPanorama.Rail);
+        track.Children.Add(train);
         if (visiting && !Profile.ReducedMotion)
         {
-            var move = new TranslateTransform();
+            double offset = -(track.Width + train.Width) / 2;
+            var move = new TranslateTransform(offset, 0);
             train.RenderTransform = move;
             train.Loaded += (_, _) =>
             {
@@ -331,13 +487,12 @@ internal partial class TrainWindow
                 {
                     if (!train.IsAttachedToVisualTree()) return;
                     double p = Math.Clamp((watch.Elapsed.TotalSeconds - start) / 1.2, 0, 1);
-                    move.X = Profile.ReducedMotion ? 0 : train.Bounds.Width * Math.Pow(1 - p, 3);
+                    move.X = Profile.ReducedMotion ? 0 : offset * Math.Pow(1 - p, 3);
                     if (p < 1 && !Profile.ReducedMotion) RequestAnimationFrame(Arrive);
                 }
-                move.X = train.Bounds.Width;
                 RequestAnimationFrame(Arrive);
             };
         }
-        return siding;
+        return scene;
     }
 }

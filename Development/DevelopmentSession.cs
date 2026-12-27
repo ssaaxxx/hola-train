@@ -80,7 +80,7 @@ internal partial class TrainWindow
         var city = TrainGame.CityAt(friend.Home);
         var body = Col(12, Side("Auto,*", 12, new Conductor(54),
             Col(4, FellowName(friend.Name), Text($"模拟好友  ·  {city.Name}站", 14, "Muted"))),
-            TrainStrip(friend.Train.EngineStage, friend.Train.Cars.ToArray(), 0, false),
+            TrainStrip(friend.Train.EngineStage, friend.Train.Cars.ToArray()),
             Para($"本站特产  ·  {city.Specialty}"),
             Para("这位列车长由本机开发服模拟。行程和收入只保存在本机。", 13));
         void Back() => OfficePage(0);

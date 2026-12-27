@@ -5,11 +5,25 @@ namespace Hola.Train;
 
 public readonly record struct DeliveryReceipt(char Station, long MoneyTicks, long OrderTicks, long SampleTicks, long SurveyTicks)
 {
-    public decimal Coins => MoneyTicks / 280m;
+    private const decimal TicksPerCoin = 280m;
+    public decimal Coins => MoneyTicks / TicksPerCoin;
     public decimal OrderPoints => OrderTicks / 2000m;
     public decimal SamplePoints => SampleTicks / 2000m;
     public decimal SurveyPoints => SurveyTicks / 2000m;
     public decimal Points => (OrderTicks + SampleTicks + SurveyTicks) / 2000m;
+
+    internal static (int Count, decimal Coins) AtStation(IReadOnlyList<DeliveryReceipt> arrivals, char station)
+    {
+        int count = 0;
+        long ticks = 0;
+        foreach (var arrival in arrivals)
+        {
+            if (arrival.Station != station) continue;
+            count++;
+            ticks += arrival.MoneyTicks;
+        }
+        return (count, ticks / TicksPerCoin);
+    }
 
     public string Breakdown
     {
