@@ -9,17 +9,31 @@ internal static class RouteAudit
         Check(game.SetRoute("D", false) == null, "reach remote station");
         game.Advance(game.ToArrival);
         var unchanged = JsonSerializer.Serialize(game);
-        var quote = game.Preview("AB", true, LoadMode.Split, 'C');
+        var arrivals = new List<DeliveryReceipt>();
+        var quote = game.Preview("AB", true, LoadMode.Split, 'C', arrivals);
+        var loopReceipts = arrivals.ToArray();
         Check(quote is { Path: "DCABC", JoinAt: 1, Fare: > 0, Hourly: > 0 }, "one approach plus original loop");
         Check(game.SetRoute("AB", start: 'E') != null && game.SetRoute("C", start: 'C') != null &&
             JsonSerializer.Serialize(game) == unchanged, "invalid or quoted routes have no side effects");
         string full = string.Concat(Enumerable.Repeat("AB", 32));
-        Check(game.Preview(full, start: 'C').Path == "DC" + full + "C", "approach does not use a destination slot");
-        Check(game.PreviewPath(full, true, LoadMode.Auto, 'C') == game.Preview(full, start: 'C').Path &&
-            game.PreviewPath("C", false, LoadMode.Auto, 'C') == "" && JsonSerializer.Serialize(game) == unchanged,
-            "map preview agrees with the full 64-stop quote and leaves the game untouched");
+        var longest = game.Preview(full, true, LoadMode.Auto, 'C', arrivals);
+        Check(arrivals.Count == longest.Path.Length - 1 && arrivals.Select(a => a.Station).SequenceEqual(longest.Path.Skip(1)) &&
+            arrivals.Sum(a => a.MoneyTicks) / 280m == longest.Fare && arrivals[0].Coins == longest.FirstFare,
+            "the 64-stop breakdown includes each arrival exactly once and excludes subsequent loops");
+        Check(longest.Path == "DC" + full + "C", "approach does not use a destination slot");
+        Check(longest is { Fare: > 0, Hourly: > 0 } &&
+            game.Preview("C", false, LoadMode.Auto, 'C', arrivals) is { Path: "", Error: not null } &&
+            arrivals.Count == 0 && JsonSerializer.Serialize(game) == unchanged,
+            "64-stop and invalid forecasts leave the game untouched");
+        var repeated = game.Preview("ABA", true, LoadMode.Auto, null, arrivals);
+        var station = DeliveryReceipt.AtStation(arrivals, 'A');
+        Check(repeated.Path.Count(c => c == 'A') == 2 && station.Count == 2 &&
+            station.Coins == arrivals.Where(t => t.Station == 'A').Sum(t => t.MoneyTicks) / 280m,
+            "map totals combine repeat visits by destination before rounding");
         var oneWay = Restore(game);
-        var back = oneWay.Preview("D", false, start: 'C');
+        var back = oneWay.Preview("D", false, LoadMode.Auto, 'C', arrivals);
+        Check(arrivals.Count == 2 && arrivals[0].Station == 'C' && arrivals[1].Station == 'D' &&
+            arrivals.Sum(a => a.MoneyTicks) / 280m == back.Fare, "one-way receipts include the approach and final stop");
         Check(back.Path == "DCD" && oneWay.SetRoute("D", false, start: 'C') == null,
             "a remote one-way can end at the current station");
         oneWay.Advance(back.Seconds);
@@ -28,23 +42,29 @@ internal static class RouteAudit
         Check(game.SetRoute("AB", true, LoadMode.Split, 'C') == null && game.Route == "DC" &&
             !game.Repeat && game.PendingRoute == "CABC" && game.PendingRepeat, "one-time connector is not repeated");
         game = Restore(game);
-        Replay(game, quote);
+        Replay(game, quote, loopReceipts);
         Check(game.Route == "CABC" && game.PendingRoute == null && game.Repeat && game.Mode == LoadMode.Split,
             "after save and repeated loops, never return to the remote origin");
 
         var reroute = new TrainGame { Km = 280 };
         Check(reroute.SetRoute("AB", false, LoadMode.Split) == null, "initial split orders");
         reroute.Advance(40.25);
-        quote = reroute.Preview("D", true, LoadMode.Long, 'C');
+        quote = reroute.Preview("D", true, LoadMode.Long, 'C', arrivals);
         Check(quote is { Path: "ABCDC", JoinAt: 2 }, "old deliveries precede the connector");
-        Check(reroute.PreviewPath("D", true, LoadMode.Long, 'C') == quote.Path &&
-            reroute.PreviewPath("C", false, LoadMode.Auto, null) == reroute.Preview("C", false).Path,
-            "rerouting on the map preserves deliveries, connectors and the return leg");
+        unchanged = JsonSerializer.Serialize(reroute);
+        Check(reroute.Preview("C", false) is { Path: "ABC", JoinAt: 1, Fare: > 0 } &&
+            JsonSerializer.Serialize(reroute) == unchanged,
+            "one-way rerouting includes outstanding deliveries without changing the running train");
         Check(reroute.SetRoute("D", true, LoadMode.Long, 'C') == null && reroute.Next == 'A', "current leg remains committed");
         reroute.Advance(reroute.ToArrival);
         reroute = Restore(reroute);
-        Replay(reroute, quote);
+        Replay(reroute, quote, arrivals);
         Check(reroute.Route == "CDC" && reroute.Repeat && reroute.Mode == LoadMode.Long, "adopt the saved loop and strategy");
+
+        var empty = new TrainGame();
+        empty.Supplies["CB"] = new Supply();
+        var dry = empty.Preview("B", false, LoadMode.Auto, null, arrivals);
+        Check(empty.Valid() && dry.Fare == 0 && arrivals is [{ Station: 'B', MoneyTicks: 0 }], "a stop with no delivery still has a zero receipt");
 
         var garage = new TrainGame();
         garage.Levels[1] = 1;
@@ -68,16 +88,18 @@ internal static class RouteAudit
             "parking after delivery has no route to estimate");
     }
 
-    private static void Replay(TrainGame game, Quote quote)
+    private static void Replay(TrainGame game, Quote quote, IReadOnlyList<DeliveryReceipt>? arrivals = null)
     {
         double start = game.Seconds;
         long income = game.MoneyTicks;
         long km = game.Km;
         Check(game.Speed == quote.Speed, "match departure speed");
-        foreach (var station in quote.Path.Skip(1))
+        if (arrivals != null) Check(arrivals.Count == quote.Path.Length - 1, "every forecast leg has one receipt");
+        for (int i = 1; i < quote.Path.Length; i++)
         {
             game.Advance(game.ToArrival);
-            Check(game.Station == station && game.Valid(), "arrive at every quoted station");
+            Check(game.Station == quote.Path[i] && game.Valid(), "arrive at every quoted station");
+            if (arrivals != null) Check(game.LastDelivery == arrivals[i - 1], "forecast matches the actual delivery at each stop");
         }
         Check(game.Seconds - start == quote.Seconds && (game.MoneyTicks - income) / 280m == quote.Fare &&
             game.Km - km == quote.Km, "match one-time income, travel time and distance");

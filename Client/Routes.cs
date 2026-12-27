@@ -17,14 +17,17 @@ internal partial class TrainWindow
     private ClearedPlan? clearedPlan;
 
     private static Control StopOrder(string path, bool destinationsOnly = false, Control? preview = null,
-        bool expanded = false, Action<bool>? changed = null)
+        bool expanded = false, Action<bool>? changed = null, IReadOnlyList<DeliveryReceipt>? arrivals = null)
     {
         if (path.Length <= 5) return Para(Names(path), 15, "Ink");
 
-        int columns = preview == null ? 3 : 2;
+        int columns = arrivals == null ? 3 : 2;
+        var count = destinationsOnly ? $"{Station(path[1])} → … → {Station(path[^1])}    已选 {path.Length - 1} 站" :
+            $"共停靠 {path.Length - 1} 次";
+        var summary = Text(count, 14, "Muted");
         var caption = Text("展开站序  ▼", 13, "Green", true);
         var list = new ContentControl { IsVisible = false, HorizontalContentAlignment = HorizontalAlignment.Stretch };
-        if (preview != null) list.Margin = new Thickness(0, 6, 0, 2);
+        if (preview != null) list.Margin = new Thickness(0, 6, 6, 2);
         void Toggle()
         {
             // Keep names aligned past stop 99 without creating a control per stop.
@@ -35,29 +38,40 @@ internal partial class TrainWindow
                 {
                     var numbers = new List<string>();
                     var names = new List<string>();
+                    var amounts = new List<string>();
                     for (int i = column; i < path.Length; i += columns)
                     {
                         numbers.Add(i == 0 ? "起" : i.ToString("00"));
                         names.Add(Station(path[i]));
+                        if (arrivals != null) amounts.Add(i == 0 ? "—" : Num(arrivals[i - 1].Coins));
                     }
-                    var index = Para(string.Join("\n", numbers), 14, "Green");
+                    var index = Para(string.Join("\n", numbers), 14, arrivals == null ? "Green" : "Muted");
                     index.TextAlignment = TextAlignment.Right;
-                    lines.Add(Side("30,*", 10, index, Para(string.Join("\n", names), 14, "Ink")));
+                    var places = Para(string.Join("\n", names), 14, "Ink");
+                    if (arrivals == null) lines.Add(Side("30,*", 10, index, places));
+                    else
+                    {
+                        var fares = Para(string.Join("\n", amounts), 14, "Green");
+                        fares.Name = "StopAmounts";
+                        fares.TextAlignment = TextAlignment.Right;
+                        fares.FontWeight = FontWeight.SemiBold;
+                        lines.Add(Side("30,*,Auto", 8, index, places, fares));
+                    }
                     lines[^1].VerticalAlignment = VerticalAlignment.Top;
                 }
-                list.Content = Side(columns == 3 ? "*,*,*" : "*,*", 5, [.. lines]);
+                list.Content = arrivals == null ? Side("*,*,*", 5, [.. lines]) :
+                    Side("*,1,*", 14, lines[0], Box(new Border(), "Edge", 0, 0), lines[1]);
             }
             list.IsVisible = !list.IsVisible;
             if (preview != null) preview.IsVisible = !list.IsVisible;
+            summary.Text = list.IsVisible && arrivals != null ? count + "   ·   到站收入（金币）" : count;
             caption.Text = list.IsVisible ? "收起站序  ▲" : "展开站序  ▼";
             changed?.Invoke(list.IsVisible);
         }
         if (expanded) Toggle();
         var toggle = DeskButton(caption, Toggle, "查看停靠顺序");
         toggle.Padding = new Thickness(3, 0);
-        var count = destinationsOnly ? $"{Station(path[1])} → … → {Station(path[^1])}    已选 {path.Length - 1} 站" :
-            $"共停靠 {path.Length - 1} 次";
-        var order = Col(4, Side("*,Auto", 6, Text(count, 14, "Muted"), toggle), list);
+        var order = Col(4, Side("*,Auto", 6, summary, toggle), list);
         if (preview != null) order.Children.Add(preview);
         return order;
     }
@@ -85,9 +99,8 @@ internal partial class TrainWindow
         var focus = Mask.IsVisible ? oldFocus : View.IsKeyboardFocusWithin ? FocusManager?.GetFocusedElement() as Control : null;
         var method = focus?.Classes.Contains(":focus-visible") == true ? NavigationMethod.Tab : NavigationMethod.Unspecified;
         string? key = focus is Button ? AutomationProperties.GetName(focus) : null;
-        string path = editingRoute ? DraftPath() : Game.Idle ? "" : Game.Manual ?
-            $"{Game.Station}{Game.Next}" : Game.Station + Game.RouteTail();
-        var content = RailMap(path);
+        var arrivals = new List<DeliveryReceipt>();
+        var content = RailMap(editingRoute ? DraftQuote(arrivals) : null, arrivals);
         if (editingRoute)
         {
             if (stops.Length == 0 && key is ("清空" or "撤销一站")) key = "恢复站序";
@@ -108,7 +121,7 @@ internal partial class TrainWindow
         return content;
     }
 
-    private string DraftPath()
+    private Quote? DraftQuote(List<DeliveryReceipt> arrivals)
     {
         // A clear can be undone only until the player starts a new draft, changes
         // the departure station, switches saves or commits a new journey.
@@ -129,9 +142,9 @@ internal partial class TrainWindow
         }
         else if (origin != Game.PlanStart) RebaseRoute();
 
-        var path = stops.Length == 0 ? "" : Game.PreviewPath(stops, repeat, strategy, routeStart);
-        if (path.Length <= 5) orderExpanded = false;
-        return path;
+        var draft = stops.Length == 0 ? null : Game.Preview(stops, repeat, strategy, routeStart, arrivals);
+        if (draft == null || draft.Path.Length <= 5) orderExpanded = false;
+        return draft;
     }
 
     private string? StationNotice(char id)
@@ -180,16 +193,18 @@ internal partial class TrainWindow
         return button;
     }
 
-    private Control RouteBar()
+    private Control RouteBar(Quote? draft)
     {
         var back = DeskButton(Text("‹  返回地图", 14, "Green", true), BrowseMap, "返回地图");
         var saved = DeskButton(Row(5, new Pixel("journal", 20), Text("常用线路", 14, "Green", true)), Favorites, "常用线路");
         var actions = Row(6);
-        string heading, hint;
-        if (stops.Length == 0)
+        var summary = new Border { Name = "DraftSummary", MinHeight = 45 };
+        string heading;
+        if (draft == null)
         {
             heading = Game.Idle ? $"从{Station(origin)}出发" : $"到达{Station(origin)}后改线";
-            hint = clearedPlan == null ? "按停靠顺序点选站牌" : "已清空，可重新选站或恢复站序";
+            var hint = clearedPlan == null ? "点站牌加站，悬停可预估收益" : "已清空，可重新选站或恢复站序";
+            summary.Child = Col(3, Text(heading, 16, "Ink", true), Text(hint, 13, "Muted"));
             actions.Children.Add(clearedPlan == null ? Text("右键可查看城市详情", 14, "Muted") :
                 Link("恢复站序", RestoreRoute, "action"));
         }
@@ -198,17 +213,22 @@ internal partial class TrainWindow
             string requested = (routeStart ?? origin) + stops;
             heading = requested.Length <= 5 ? Names(requested) :
                 $"{Station(requested[0])} → … → {Station(requested[^2])} → {Station(requested[^1])}";
-            string next = routeStart is char start && start != origin ? $"先从{Station(origin)}接驳到{Station(start)}" :
-                !Game.Idle ? $"到达{Station(origin)}后改线" :
-                requested.Length > 5 ? "预览完整站序" : "点站牌继续加站";
-            hint = $"已选 {stops.Length} 个目的地    {next}";
+            var context = routeStart is char start && start != origin ? $"从{Station(origin)}接驳" :
+                !Game.Idle ? "到站后改线" : $"已选 {stops.Length} 站";
+            // A five-station name fits the whole row even on the smallest map.
+            Control route = requested.Length == 5 ? Text(heading, 15, "Ink", true)
+                : Side("*,Auto", 8, Text(heading, 16, "Ink", true), Text(context, 13, "Muted"));
+            summary.Child = Col(3, route, DraftEarnings(draft));
+            if (draft.Error == null)
+                Hint(summary, $"{EstimateLabel(draft)}  {draft.Fare:#,0.##} 金币\n" +
+                    (repeat ? $"第 2、3 圈预计每小时 {decimal.Round(draft.Hourly):#,0} 金币\n" : "") +
+                    $"已选 {stops.Length} 站    {draft.Km:N0} km    用时 {Clock(draft.Seconds)}");
             var undo = DeskButton(Text("撤销", 14, "Green", true), () => ShortenRoute(stops.Length - 1), "撤销一站");
             Hint(undo, "撤销最后一个目的地 " + Station(stops[^1]));
             var preview = DeskButton(Text("预览行程  ›", 16, Deep, true), () => ReviewRoute(), "预览行程", "go");
             preview.Padding = new Thickness(16, 8, 16, 10);
             actions.Children.AddRange([undo, Link("清空", () => ShortenRoute(0), "print"), preview]);
         }
-        var summary = new Border { Child = Col(3, Text(heading, 16, "Ink", true), Text(hint, 13, "Muted")) };
         AutomationProperties.SetName(summary, heading);
         // Keep preview at the outer edge, clear of the launch button on a second click.
         var content = Side("Auto,1,*,Auto", 12, Row(6, back, saved), Box(new Panel(), "Edge", 0, 0), summary, actions);
@@ -216,6 +236,18 @@ internal partial class TrainWindow
         dock.Padding = new Thickness(12, 11, 12, 14);
         dock.MaxWidth = 846;
         return dock;
+    }
+
+    private Control DraftEarnings(Quote quote)
+    {
+        if (quote.Error != null) return Text(quote.Error, 14, "Warm", true);
+        var fare = Row(5, new Pixel("coin", 19), Text(EstimateLabel(quote), 13, "Green", true),
+            Text(Num(quote.Fare), 16, "Green", true));
+        var rate = repeat ? $"后续约 {Num(decimal.Round(quote.Hourly))} 金币/时" : $"{quote.Km:N0} km";
+        var info = Row(13, fare, Text(rate, 13, "Muted"),
+            Row(4, new Pixel("clock", 17), Text(Clock(quote.Seconds), 13, "Muted")));
+        return new Viewbox { Child = info, Height = 21, StretchDirection = StretchDirection.DownOnly,
+            HorizontalAlignment = HorizontalAlignment.Left };
     }
 
     // Forecast includes any one-time travel before joining the new route.
@@ -230,7 +262,8 @@ internal partial class TrainWindow
 
     private void ReviewRoute(string? focus = null)
     {
-        var quote = Game.Preview(stops, repeat, strategy, routeStart);
+        var arrivals = new List<DeliveryReceipt>();
+        var quote = Game.Preview(stops, repeat, strategy, routeStart, arrivals);
         if (quote.Error != null)
         {
             HideDialog();
@@ -258,7 +291,7 @@ internal partial class TrainWindow
         var save = DeskButton(Row(6, new Pixel("journal", 21), Text("保存线路", 14, "Green", true)),
             () => { if (ReviewCurrent()) KeepPlan(); }, "保存线路");
         var footer = Col(12, Side("*,164", 10, mode, loads), summary, DialogActions(save, launch));
-        ShowDialogCard(Game.Idle ? "行程预览" : "改线预览", RouteSheet(quote), footer,
+        ShowDialogCard(Game.Idle ? "行程预览" : "改线预览", RouteSheet(quote, arrivals), footer,
             icon: "map", focus: focus, scrollName: "Itinerary");
         reviewingRoute = (Game.Km, sessionVersion);
     }
@@ -288,7 +321,7 @@ internal partial class TrainWindow
         return reviewingRoute == (Game.Km, sessionVersion) && Game.PlanStart == origin;
     }
 
-    private Control RouteSheet(Quote quote)
+    private Control RouteSheet(Quote quote, IReadOnlyList<DeliveryReceipt> arrivals)
     {
         string path = quote.Path;
         var rows = Col(0);
@@ -310,7 +343,8 @@ internal partial class TrainWindow
             for (int i = 1; i < path.Length - 1; i++) Stop(i);
         }
         Stop(path.Length - 1);
-        var body = compact ? StopOrder(path, preview: rows, expanded: orderExpanded, changed: v => orderExpanded = v) : rows;
+        var body = compact ? StopOrder(path, preview: rows, expanded: orderExpanded,
+            changed: v => orderExpanded = v, arrivals: arrivals) : rows;
         body.MinHeight = sheetHeight;
         var sheet = Box(body, "Wash", 8, 4);
         AutomationProperties.SetName(sheet, compact ? $"共停靠 {path.Length - 1} 次" : Names(path));
@@ -332,8 +366,11 @@ internal partial class TrainWindow
             int skipped = i - previous - 1;
             string caption = start ? Game.Idle ? "出发站" : quote.Finishing ? "下一站" : "到站后改线" :
                 skipped > 0 ? $"途经 {skipped} 站" : $"{Game.TrackDistance(path[i - 1], path[i])} km";
-            rows.Children.Add(Side("Auto,Auto,*,Auto", 10, node, new Postcard(path[i], pictureWidth),
-                Text(Station(path[i]), 16, "Ink", true), Text(caption, 14, "Muted")));
+            Control amount = start ? Text("到站收入", 13, "Muted") :
+                Price("coin", arrivals[i - 1].Coins, arrivals[i - 1].MoneyTicks > 0 ? "Green" : "Muted");
+            amount.HorizontalAlignment = HorizontalAlignment.Right;
+            rows.Children.Add(Side("Auto,Auto,*,Auto,110", 10, node, new Postcard(path[i], pictureWidth),
+                Text(Station(path[i]), 16, "Ink", true), Text(caption, 14, "Muted"), amount));
             previous = i;
         }
     }
@@ -357,6 +394,7 @@ internal partial class TrainWindow
             {
                 if (!ReviewCurrent()) return;
                 strategy = mode;
+                Rebuild();
                 ReviewRoute("装载策略");
             }, LoadName(mode), active ? "on" : "print"));
             option.Padding = new Thickness(14, 12);

@@ -95,6 +95,30 @@ internal static class DesktopChecks
             await Click("本机开发服");
             await Shot("save");
             await SyncProgress();
+            await Click("路线图");
+            await Click("规划路线");
+            await Click("选择松林镇");
+            await Click("选择麦田村");
+            await Shot("route");
+            var arrivals = new List<DeliveryReceipt>();
+            var draft = w.Game.Preview("AB", true, LoadMode.Auto, null, arrivals);
+            var markers = w.GetVisualDescendants().OfType<Border>().Where(b => b.Name == "StationFare").ToArray();
+            if (draft.Error != null || arrivals.Count == 0 || markers.Length != arrivals.Select(a => a.Station).Distinct().Count())
+                throw new Exception("Missing station earnings");
+            foreach (var stop in arrivals.GroupBy(a => a.Station))
+            {
+                var name = "选择" + TrainGame.CityAt(stop.Key).Name;
+                var marker = markers.Single(m => AutomationProperties.GetName(m.FindAncestorOfType<Button>()!) == name);
+                var expected = stop.Sum(a => a.Coins).ToString("#,0.##", System.Globalization.CultureInfo.InvariantCulture);
+                if (marker.GetVisualDescendants().OfType<TextBlock>().Single().Text != expected)
+                    throw new Exception($"Incorrect station earnings at {stop.Key}");
+            }
+            await Click("预览行程");
+            await Shot("itinerary");
+            if (!w.Game.Idle || !w.Mask.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text == "到站收入"))
+                throw new Exception("Expected a stop-by-stop preview before departure");
+            await Click("关闭");
+            await Click("列车");
             await Click("发车");
             for (int i = 0; i < 400 && !w.Game.Moving; i++) await Task.Delay(100);
             if (!w.Game.Moving) throw new Exception("Train did not leave");
@@ -111,6 +135,10 @@ internal static class DesktopChecks
             await Shot("quote");
             await Click("发出专列");
             await Shot("trip");
+            var labels = w.Mask.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible).ToArray();
+            foreach (var caption in new[] { "发车", "到达", "离站", "返回" })
+                if (!labels.Any(t => t.Text?.StartsWith(caption + "  ", StringComparison.Ordinal) == true))
+                    throw new Exception($"Missing charter time for {caption}");
             await Click("来访");
             await Shot("arrival");
             await Click("装上返程特产");

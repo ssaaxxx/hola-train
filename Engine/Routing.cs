@@ -189,26 +189,17 @@ public sealed partial class TrainGame
         return copy;
     }
 
-    private TrainGame PreviewDeparture(string destinations, bool repeat, LoadMode mode, char? start, out string? error)
+    public Quote Preview(string destinations, bool repeat = true, LoadMode mode = LoadMode.Auto, char? start = null) =>
+        Preview(destinations, repeat, mode, start, null);
+
+    internal Quote Preview(string destinations, bool repeat, LoadMode mode, char? start, List<DeliveryReceipt>? arrivals)
     {
+        arrivals?.Clear();
         var copy = Simulation();
-        error = copy.SetRoute(destinations, repeat, mode, start);
-        if (error == null && !Idle) copy.Advance(copy.ToArrival);
-        return copy;
-    }
-
-    // Drawing a draft needs the same transfers and outstanding deliveries as a quote,
-    // but no fare simulation over the following laps on each station click.
-    internal string PreviewPath(string destinations, bool repeat, LoadMode mode, char? start)
-    {
-        var copy = PreviewDeparture(destinations, repeat, mode, start, out var error);
-        return error == null ? copy.Station + copy.RouteTail() : "";
-    }
-
-    public Quote Preview(string destinations, bool repeat = true, LoadMode mode = LoadMode.Auto, char? start = null)
-    {
-        var copy = PreviewDeparture(destinations, repeat, mode, start, out var error);
-        return error == null ? copy.Forecast() : new Quote("", 0, 0, 0, 0, 0, error);
+        if (copy.SetRoute(destinations, repeat, mode, start) is string error)
+            return new Quote("", 0, 0, 0, 0, 0, error);
+        if (!Idle) copy.Advance(copy.ToArrival);
+        return copy.Forecast(arrivals);
     }
 
     // In the garage we can compare unpurchased cars without changing stock. Make
@@ -237,7 +228,7 @@ public sealed partial class TrainGame
         return (before.Forecast(), after.Forecast());
     }
 
-    private Quote Forecast()
+    private Quote Forecast(List<DeliveryReceipt>? arrivals = null)
     {
         string path = Station + RouteTail();
         int joinAt = PendingRoute == null ? 0 : Route.Length - RouteIndex - 1;
@@ -245,7 +236,9 @@ public sealed partial class TrainGame
         decimal firstFare = NextFare;
         double tons = Tons, start = Seconds, speed = Speed;
         long income = MoneyTicks, distance = Km;
-        Run(path.Length - 1);
+        // One receipt per arrival, including empty stops. The current leg was settled
+        // before the forecast, and the two later loops only set the hourly rate.
+        Run(path.Length - 1, arrivals);
         int duration = (int)Math.Round(Seconds - start);
         decimal fare = (MoneyTicks - income) / 280m;
         int km = (int)(Km - distance);
@@ -260,12 +253,13 @@ public sealed partial class TrainGame
         decimal hourly = Seconds > start ? (MoneyTicks - income) * 3600m / (280 * (decimal)(Seconds - start)) : 0;
         return new Quote(path, km, duration, fare, people, tons, null, firstFare, speed, hourly, joinAt, loaded);
 
-        void Run(int count)
+        void Run(int count, List<DeliveryReceipt>? receipts = null)
         {
             for (int i = 0; i < count; i++)
             {
                 foreach (var order in Manifest) loaded |= 1 << order.CarIndex;
                 Advance(ToArrival);
+                receipts?.Add(LastDelivery);
             }
         }
     }
