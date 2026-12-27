@@ -6,6 +6,6 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../Engine/*.cs;../Protocol/*.cs;../Server/*.cs;../Development/DevelopmentStore.cs;../Client/SaveSlot.cs;../Client/Audio/RailPlaylist.cs" />
+    <Compile Include="../Engine/*.cs;../Protocol/*.cs;../Server/*.cs;../Development/DevelopmentStore.cs;../Development/DevelopmentStation.cs;../Client/SaveSlot.cs;../Client/Audio/RailPlaylist.cs" />
   </ItemGroup>
 </Project>

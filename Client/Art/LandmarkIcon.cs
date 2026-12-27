@@ -11,7 +11,8 @@ internal sealed class LandmarkIcon : Control
     private const uint Ink = 0x212538, Red = 0xf54b34, Wine = 0x9c2937, Gold = 0xffbf37,
         Glow = 0xfff29d, White = 0xfffce3, Steel = 0x536482, Ice = 0xa8e8ed;
     private const int Size = 44;
-    private static readonly Bitmap?[] Icons = new Bitmap[4];
+    internal const int Friends = 4;
+    private static readonly Bitmap?[] Icons = new Bitmap[Friends + 1];
     private readonly Bitmap sprite;
 
     public LandmarkIcon(int index, int size)
@@ -44,6 +45,7 @@ internal sealed class LandmarkIcon : Control
             case 1: Map(p); break;
             case 2: Garage(p); break;
             case 3: Observatory(p); break;
+            case Friends: FriendCar(p); break;
         }
         // A single contour around the finished silhouette keeps small details readable.
         var pixels = image.Pixels;
@@ -128,6 +130,52 @@ internal sealed class LandmarkIcon : Control
         }
         p.Box(3, 36, 12, 2, Red);
         p.Box(4, 36, 10, 1, Gold);
+    }
+
+    private static void FriendCar(PixelArt p)
+    {
+        // Two passengers in the windows of the same heritage carriage.
+        foreach (int x in new[] { 11, 32 })
+        {
+            p.Disc(x, 36, 4, Ink);
+            p.Disc(x, 36, 3, Steel);
+            p.Disc(x, 36, 1, Ice);
+        }
+        p.Box(2, 32, 40, 3, Ink);
+        p.Box(4, 14, 36, 19, Wine);
+        p.Box(5, 15, 34, 16, Red);
+        p.Box(5, 15, 33, 2, 0xff9255);
+        p.Box(4, 27, 36, 2, Gold);
+        p.Box(4, 27, 36, 1, Glow);
+        p.Box(8, 30, 12, 1, Wine);
+        p.Box(24, 30, 12, 1, Wine);
+        p.Box(2, 12, 40, 3, Ink);
+        p.Box(4, 10, 36, 3, 0x167471);
+        p.Box(6, 9, 32, 2, 0x42c1ad);
+        p.Box(7, 9, 29, 1, Ice);
+        p.Box(4, 13, 36, 1, Gold);
+        foreach (var x in new[] { 14, 30 })
+        {
+            bool left = x == 14;
+            p.Box(x - 7, 16, 14, 11, Ink);
+            p.Box(x - 6, 17, 12, 9, 0x54b4c2);
+            p.Box(x - 6, 17, 12, 3, Ice);
+            p.Disc(x, 21, 4, left ? 0x63343au : 0x803a24);
+            p.Box(x - 3, 20, 7, 5, 0xffcf8c);
+            p.Box(x - 3, 20, 3, 1, left ? 0x63343au : 0x803a24);
+            p.Box(x - 2, 21, 1, 2, Ink);
+            p.Box(x + 2, 21, 1, 2, Ink);
+            p.Dot(x, 23, Wine);
+            p.Box(x - 4, 25, 9, 1, left ? 0x388361u : 0x5d47ac);
+            p.Box(x - 4, 18, 9, 2, left ? 0x1c665eu : 0xff9b28);
+            p.Box(x - 2, 17, 5, 1, left ? 0x47bfb3u : 0xffdb63);
+        }
+        // A red enamel heart between the two hats.
+        p.Box(17, 3, 4, 3, Red);
+        p.Box(23, 3, 4, 3, Red);
+        p.Box(16, 5, 12, 3, Red);
+        for (int i = 1; i <= 5; ++i) p.Box(16 + i, 7 + i, 12 - 2 * i, 1, i < 4 ? Red : Wine);
+        p.Box(18, 4, 2, 2, White);
     }
 
     private static void Map(PixelArt p)

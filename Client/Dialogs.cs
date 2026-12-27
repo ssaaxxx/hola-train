@@ -141,6 +141,18 @@ internal partial class TrainWindow
         if (Game.Log.Count == 0)
             lines.Children.Add(Row(15, new Conductor(62), Col(5, Text("准备好第一趟行程了吗？", 17, "Ink", true),
                 Text("到站收入、新车站和升级都会记在这里。", 14, "Muted"))));
+        if (office != null)
+        {
+            var history = office.Visits.Where(t => t.Paid).OrderByDescending(SettledAt).ToArray();
+            if (history.Length > 0)
+            {
+                var record = Fill(Btn(Side("Auto,*,Auto", 10, new Pixel("stamp", 27),
+                    Text("专列记录", 16, "Ink", true), Text($"最近 {history.Length} 趟   +{history.Sum(VisitIncome):#,0}   ›",
+                    14, "Green", true)), () => ExpressHistory(history), "tile", "专列记录"));
+                record.Margin = new Thickness(0, 0, 0, 10);
+                lines.Children.Insert(0, record);
+            }
+        }
         var book = Fill(Btn(Side("Auto,*,Auto", 8, new Pixel("journal", 22), Text("旅行册", 15, Cream, true),
             Row(5, new Pixel("stamp", 18), Text($"{EarnedStamps} 枚    {Game.Visited.Count} / {TrainGame.Cities.Length} 城  ›", 14, Cream))), () => TravelBook(), "action", "旅行册"));
         var actions = new List<Control> { book };
@@ -154,6 +166,26 @@ internal partial class TrainWindow
         var footer = Side("*" + string.Concat(Enumerable.Repeat(",Auto", actions.Count - 1)), 10, [.. actions]);
         ShowDialogCard("运营记录", lines, footer, icon: "journal", subheader: totals,
             headerTools: Row(8, [.. tools]), width: 566);
+    }
+
+    private static DateTimeOffset SettledAt(TrainVisit t) => t.Inbound ? t.Arrives : t.Returns;
+
+    private void ExpressHistory(TrainVisit[] entries)
+    {
+        var list = Col(8);
+        foreach (var t in entries)
+        {
+            string type = t.Inbound ? "接待费" : t.Special ? "运费和特产" : "运费";
+            string route = t.Peer == null ? "" : $"{Station(t.From)} → {Station(t.To)}";
+            var row = Side("*,Auto", 12, FellowName(t.Name ?? "车站已隐藏"),
+                Text($"+{VisitIncome(t):#,0} 金币", 15, "Green", true));
+            var info = Side("*,Auto", 12, Text($"{SettledAt(t).ToLocalTime():MM-dd HH:mm}   ·   {type}", 13, "Muted"),
+                Text(route, 13, "Muted"));
+            list.Children.Add(Box(Col(6, row, info), "Wash", 12));
+        }
+        ShowDialogCard("专列记录", list, Side("*,Auto", 8,
+            Text($"最近 {entries.Length} 趟已收 {entries.Sum(VisitIncome):#,0} 金币", 15, "Green", true),
+            Link("返回运营记录", Journal)), icon: "stamp", back: Journal, width: 506);
     }
 
     private void Summary(Report r, bool review = false)

@@ -22,7 +22,28 @@ internal static class TrainSettlement
     private sealed record Receipt(string OperationId, string Hash, long Version, DateTimeOffset Time, string? Error);
     internal sealed record Work(long Version, TrainState State);
     internal sealed record Settlement(Work Work, DateTimeOffset At, string? Error);
-    internal sealed record Decision(TrainResult? Result, Work? Deferred, bool Changed);
+    internal sealed record Decision(TrainResult? Result, Work? Deferred, bool Changed, TrainState? Updated = null);
+
+    // The host owns cross-player transactions. Only finish a newly advanced version,
+    // never a replay or a stale command. The receipt and both credits commit with the save.
+    internal static TrainResult Finish(ITrainRecord row, Decision change, TrainOffice office, string? error)
+    {
+        var result = change.Result!;
+        if (change.Updated is not { } state || result.Version != row.Version) throw new InvalidOperationException();
+        if (office.Credited > 0)
+        {
+            state.Game.MoneyTicks = checked(state.Game.MoneyTicks + 280L * office.Credited);
+            if (!state.Valid()) throw new InvalidDataException("专列结算结果校验失败。");
+            row.State = JsonSerializer.Serialize(state);
+        }
+        if (error != null)
+        {
+            var receipts = JsonSerializer.Deserialize<List<Receipt>>(row.Receipts)!;
+            receipts[^1] = receipts[^1] with { Error = error };
+            row.Receipts = JsonSerializer.Serialize(receipts);
+        }
+        return result with { State = row.State, Office = office, Error = error ?? result.Error };
+    }
 
     // A file-backed host can check both the snapshot and the receipt log before recovery.
     internal static bool ValidReceipts(ITrainRecord row)
@@ -38,7 +59,7 @@ internal static class TrainSettlement
         Convert.ToBase64String(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(input)));
 
     internal static Decision Apply(ITrainRecord row, TrainCommand input, string hash, DateTimeOffset now,
-        bool deferLongTrips = false, Settlement? prepared = null)
+        bool deferLongTrips = false, Settlement? prepared = null, bool supportsVisits = false)
     {
         if (row.Version == 0 && input.Action != "open")
             throw new TrainConflict("请先打开果果号，读取本人的云存档。");
@@ -60,6 +81,7 @@ internal static class TrainSettlement
             return new(Snapshot(prior), null, false);
         }
 
+        bool updated = false;
         string? error;
         if (input.ExpectedVersion is { } expected && row.Version != expected)
             error = "云存档已更新，请核对当前进度后重新操作。";
@@ -78,7 +100,9 @@ internal static class TrainSettlement
             }
             else error = state.Execute(input, now);
             if (!state.Valid()) throw new InvalidDataException("果果号结算结果校验失败。");
-            bool played = error == null && input.Action is not ("open" or "checkpoint");
+            updated = true;
+            if (!supportsVisits && input.Action is "visit" or "express" or "station" or "souvenir") error = "当前服务未开放好友专列。";
+            bool played = error == null && input.Action is not ("open" or "checkpoint" or "visit");
             row.Version++;
             row.State = JsonSerializer.Serialize(state);
             row.UpdateStatistics(state, played ? now.UtcDateTime : null);
@@ -87,6 +111,6 @@ internal static class TrainSettlement
         receipts.Add(receipt);
         if (receipts.Count > ReceiptLimit) receipts.RemoveAt(0);
         row.Receipts = JsonSerializer.Serialize(receipts);
-        return new(Snapshot(receipt), null, true);
+        return new(Snapshot(receipt), null, true, updated ? state : null);
     }
 }

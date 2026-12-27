@@ -67,6 +67,14 @@ internal sealed class DevelopmentConnection(string directory) : ITrainConnection
         }
     }
 
+    internal Task<FellowPage> FriendsAsync(string binding, string? after, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        if (disposed || binding != Binding || after != null)
+            throw new TrainConnectionException("请重新打开好友车站。", false);
+        return Task.FromResult(new FellowPage(DevelopmentStation.Friends));
+    }
+
     private void Stop()
     {
         if (child is not { } process) return;

@@ -11,12 +11,13 @@ internal partial class TrainWindow
     private Control PlatformTicket()
     {
         var title = Row(10, Text(Station(Game.Station), 21, "Green", true), Text("等待调度", 14, "Muted"));
-        var orders = DeskButton(Row(6, LoadIcons(Game.People, Game.Tons), Text("订单 ›", 14, "Green", true)),
+        var orders = DeskButton(new Viewbox { Child = Row(6, LoadIcons(Game.People, Game.Tons),
+            Text("订单 ›", 14, "Green", true)), Height = 25, StretchDirection = StretchDirection.DownOnly },
             Manifest, "查看订单", "ink");
         orders.HorizontalAlignment = HorizontalAlignment.Left;
         var info = Col(5, title, orders, Text(Game.Manifest.Count == 0 ? "可空车出发" :
             $"还有 {Game.Manifest.Select(b => b.To).Distinct().Count()} 站待送达", 13, "Muted"));
-        var main = Side("Auto,*", 14, new Postcard(Game.Station, 114), info);
+        var main = IllustratedTicket(new Postcard(Game.Station, 114), info, 114);
         var auto = Link("切回自动", SwitchDispatch, "print");
         var dispatch = DeskButton(Row(7, new Pixel("cargo", 23), Text("选站配载", 17, Deep, true)),
             DispatchBoard, "选站配载", "go");

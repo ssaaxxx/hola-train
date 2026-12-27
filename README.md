@@ -14,12 +14,23 @@ dotnet run
 
 游戏窗口和本机开发服会一起启动。点右下角「发车」，列车装好客货后就会出站。点「订单」查看每站待收的金币与科技点。想试自己的装车方案，选「手动调度」。按 F1 打开列车长手册，按 M 静音。
 
+## 和好友互开专列
+
+在主界面点「好友专列」或按 Ctrl+5。车站默认关闭。本机开发服提供三位模拟好友，不需要登录。首次开放车站后，可以这样试玩。
+
+1. 打开「来访」，给小满的列车装上返程特产。接待费到站时已计入本机余额。
+2. 点「回访」，查看两站的路线、编组、自己的运费和对方的接待费。确认后发出专列，原来的日常列车照常运行。
+3. 在「行程」跟踪往返。去程 90 分钟、停靠 30 分钟、返程 60 分钟。显示正在玩的模拟好友会在专列到站时装上特产，返程多收 10% 运费。关闭车站后仍按原报价结算。
+
+想马上核对收入，可以运行 `dotnet run --project Checks`。测试用独立存档推进时间，覆盖重启、重复发车和写盘失败后的重试。
+
 ## 你想给果果号加点什么
 
 | 想做的事 | 对应源码 |
 | --- | --- |
 | 画一列新车、给沿线增加风景 | [车辆](Client/Art/RollingStock.cs) · [场景和动画](Client/Art/TrainScene.cs) |
 | 改进车票、地图或手动调度 | [车票](Client/Dashboard.cs) · [地图](Client/RailMap.cs) · [配载](Client/DispatchBoard.cs) |
+| 改进好友专列或接待玩法 | [车站](Client/ExpressOffice.cs) · [往返与收益](Engine/Express.cs) · [模拟好友](Development/DevelopmentStation.cs) |
 | 调整车轮声和列车电台 | [音效](Client/Audio/RailEffects.cs) · [电台](Client/Audio/RailPlaylist.cs) |
 | 试验新线路、需求与收益 | [线路](Engine/Routing.cs) · [装载与定价](Engine/Loading.cs) · [车型和科技](Engine/Catalog.cs) |
 | 研究断线重连与重复指令 | [指令](Protocol/TrainProtocol.cs) · [客户端同步](Client/GameSession.cs) · [服务端结算](Server/TrainSettlement.cs) |
@@ -33,6 +44,7 @@ dotnet run
 数据在游戏可执行文件旁的 `Saves/` 中，与当前终端目录无关。使用 `dotnet run` 时通常在 `bin/Debug/net11.0-windows/Saves/`。更换构建配置、清理构建产物或迁移电脑前，请先退出游戏并备份整个目录。
 
 - `train.json` 保存列车进度和回执，`settings.json` 保存外观、音量和待确认操作。上一次有效写入保留为 `.bak`。
+- 旧开发服存档可直接打开。首次同意开放车站后，`train.json` 升级到格式 2，保存已锁定的车票、来访和收款状态。旧版开发服无法读取新格式。如需退回旧版，请先还原升级前备份的整个 `Saves/`。
 - 同一个目录只允许一局游戏写入。遇到权限问题，请将整个应用文件夹放在可写位置。
 - 开发服只用于本机试玩。正式账号、线上存档、排行榜、社交分享和自动更新由官方平台提供。开发服进度与线上进度相互独立。
 

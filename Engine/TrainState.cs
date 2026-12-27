@@ -22,7 +22,12 @@ internal class TrainState
         return c.Action switch
         {
             "open" or "checkpoint" or "stop" or "automatic" => c == blank,
-            "pause" => c == blank with { Flag = c.Flag },
+            "visit" or "express" => c.Peer is { Length: > 0 and <= 450 } && !string.IsNullOrWhiteSpace(c.Peer) && !c.Peer.Any(char.IsControl) &&
+                (c.Action == "visit" ? c.Quote == null : c.Quote is { Fare: > 0, Hosting: > 0 } q && Station(q.From) && Station(q.To)) &&
+                c == blank with { Peer = c.Peer, Quote = c.Quote },
+            "souvenir" => c.TripId is { Length: 32 } && Guid.TryParseExact(c.TripId, "N", out var trip) &&
+                trip != Guid.Empty && trip.ToString("N") == c.TripId && c == blank with { TripId = c.TripId },
+            "station" or "pause" => c == blank with { Flag = c.Flag },
             "dispatch" => c.Station is char from && Station(from) && c.Stops is { Length: 1 } &&
                 Station(c.Stops[0]) && TrainGame.ValidLoad(c.Load) &&
                 c == blank with { Station = from, Stops = c.Stops, Load = c.Load },
@@ -64,7 +69,7 @@ internal class TrainState
     {
         switch (c.Action)
         {
-            case "open" or "checkpoint": return null;
+            case "open" or "checkpoint" or "station" or "visit" or "express" or "souvenir": return null;
             case "manual":
                 if (Game.Next != c.Station) return "下一站已变化，请重新确认手动调度";
                 return Game.StartManual();
