@@ -74,6 +74,20 @@ internal partial class TrainWindow
         return Task.CompletedTask;
     }
 
+    private void FriendProfile(string id)
+    {
+        if (office?.Open != true || DevelopmentStation.Find(id) is not { } friend) return;
+        var city = TrainGame.CityAt(friend.Home);
+        var body = Col(12, Side("Auto,*", 12, new Conductor(54),
+            Col(4, FellowName(friend.Name), Text($"模拟好友  ·  {city.Name}站", 14, "Muted"))),
+            TrainStrip(friend.Train.EngineStage, friend.Train.Cars.ToArray(), 0, false),
+            Para($"本站特产  ·  {city.Specialty}"),
+            Para("这位列车长由本机开发服模拟。行程和收入只保存在本机。", 13));
+        void Back() => OfficePage(0);
+        ShowDialogCard("列车长主页", body, DialogActions(Link("返回", Back),
+            Link("查看车站", () => ConfirmVisit(friend.Id, friend.Name, 0), "action")), icon: "pin", back: Back);
+    }
+
     private Button StorageButton() => Btn(Row(5, new Pixel("server", 24), cloudStatus), StorageMenu, "hud", StorageTitle);
     private Button SettingsHeader() => Btn(Row(6, new Pixel("server", 20), Text("本机开发服  ›", 14, "Green", true)),
         () => StorageMenu(() => Settings()), "print", StorageTitle);

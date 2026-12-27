@@ -30,7 +30,7 @@ internal static class DesktopChecks
             {
                 foreach (var theme in new[] { 1, 2 })
                     await Exercise(Path.Combine(folder.FullName, theme.ToString()), theme, args.FirstOrDefault());
-                Console.WriteLine("PASS development host, synced save, train, journal, settings, restart and locked directory");
+                Console.WriteLine("PASS development host, synced save, train, journal, charters, settings, restart and locked directory");
                 result = 0;
             }
             catch (Exception e) { Console.Error.WriteLine(e); }
@@ -101,6 +101,24 @@ internal static class DesktopChecks
             await Shot("run");
             await Task.Delay(350);
             await Shot("moving");
+            await Click("好友专列");
+            await Shot("consent");
+            await Click("同意并开放");
+            await Shot("friends");
+            await Click("主页");
+            await Shot("profile");
+            await Click("查看车站");
+            await Shot("quote");
+            await Click("发出专列");
+            await Shot("trip");
+            await Click("来访");
+            await Shot("arrival");
+            await Click("装上返程特产");
+            await Shot("loaded");
+            if (!w.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text?.Contains("已装车") == true))
+                throw new Exception("Failed to load return cargo");
+            await Click("返回");
+            await Shot("active");
             await Click("暂停");
             await Click("游戏设置");
             await Shot("settings");
@@ -122,6 +140,19 @@ internal static class DesktopChecks
             if (!w.Active.Paused || !w.Game.Moving || w.Game.Manifest.Count == 0 ||
                 w.Profile.Theme != theme) throw new Exception($"Restart paused={w.Active.Paused}, moving={w.Game.Moving}, orders={w.Game.Manifest.Count}, theme={w.Profile.Theme}");
             await Click("继续运营");
+            await Click("好友专列");
+            await Click("行程");
+            await Shot("resumed");
+            if (!w.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text?.Contains("小满") == true))
+                throw new Exception("Missing saved charter");
+            await Click("关闭车站");
+            await Shot("close");
+            await Click("确认关闭");
+            await Click("好友专列");
+            await Shot("private");
+            if (w.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text?.Contains("小满") == true))
+                throw new Exception("Closed station disclosed a friend");
+            await Click("返回");
             var primary = w;
             w = Open();
             try

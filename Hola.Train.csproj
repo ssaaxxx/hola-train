@@ -6,6 +6,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <Product>果果号 · 开发版</Product>
+    <Version>1.2.0</Version>
+    <DefineConstants>$(DefineConstants);TRAIN_DEVELOPMENT</DefineConstants>
     <ApplicationIcon>Client/Train.ico</ApplicationIcon>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
   </PropertyGroup>

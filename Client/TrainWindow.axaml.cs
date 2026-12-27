@@ -221,10 +221,11 @@ internal partial class TrainWindow : Window
             else if (cinema) return;
             else if (e.Key == Key.F1 && e.KeyModifiers == KeyModifiers.None) Handbook();
             else if (e.Key == Key.P && e.KeyModifiers == KeyModifiers.None && tab == 0 && !Game.Idle) Pause();
-            else if (e.KeyModifiers == KeyModifiers.Control && e.Key is >= Key.D1 and <= Key.D4)
+            else if (e.KeyModifiers == KeyModifiers.Control && e.Key is >= Key.D1 and <= Key.D5)
             {
                 int page = e.Key - Key.D1;
-                if (page == 1 && editingRoute) BrowseMap();
+                if (page == LandmarkIcon.Friends) OpenExpress();
+                else if (page == 1 && editingRoute) BrowseMap();
                 else if (page != tab) Switch(page);
             }
             else return;

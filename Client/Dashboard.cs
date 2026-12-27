@@ -59,6 +59,7 @@ internal partial class TrainWindow
     }
 
     private Bezel? boardingPass;
+    private static readonly string[] DockNames = ["列车", "路线图", "车库", "研究所", "好友专列"];
     private int dockSize;
     private int DockIconSize => (int)Math.Clamp(Root.Bounds.Width / 12.2, 75, 104);
 
@@ -67,10 +68,13 @@ internal partial class TrainWindow
         if (dockSize != DockIconSize) ArrangeDock();
         if (boardingPass == null) return;
         const double ticketLimit = 640;
-        double available = Root.Bounds.Width - dockSize * 3 - 66;
+        // Keep the ticket clear of the four fixed-size signs, including padding and gaps.
+        int count = DockNames.Length - 1;
+        double ticketLeft = 14 + (dockSize + 4) * count + Rail.ColumnSpacing * (count - 1) + 11;
+        double available = Root.Bounds.Width - ticketLeft - 16;
         double gap = Math.Max(0, Math.Floor((available - ticketLimit) / 2));
         Rail.Margin = new Thickness(14 + gap, 0, 0, 21);
-        boardingPass.Margin = new Thickness(dockSize * 3 + 50 + gap, 0, 16 + gap, 16);
+        boardingPass.Margin = new Thickness(ticketLeft + gap, 0, 16 + gap, 16);
         boardingPass.Width = Math.Clamp(available, 475, ticketLimit);
         boardingPass.HorizontalAlignment = HorizontalAlignment.Right;
     }
@@ -83,14 +87,15 @@ internal partial class TrainWindow
         Rail.Children.Clear();
         Rail.HorizontalAlignment = home ? HorizontalAlignment.Left : HorizontalAlignment.Center;
         Rail.Margin = home ? new Thickness(14, 0, 0, 21) : new Thickness(0, 0, 0, 6);
-        Rail.ColumnDefinitions = new ColumnDefinitions(home ? "Auto,Auto,Auto" : "Auto,Auto,Auto,Auto");
+        int first = home ? 1 : 0;
+        Rail.ColumnDefinitions = new ColumnDefinitions(string.Join(',', Enumerable.Repeat("Auto", DockNames.Length - first)));
         dockSize = DockIconSize;
-        string[] names = ["列车", "路线图", "车库", "研究所"];
-        for (int i = home ? 1 : 0; i < names.Length; i++)
+        for (int i = first; i < DockNames.Length; i++)
         {
             int page = i;
-            var icon = new LandmarkIcon(i, home ? dockSize : 53);
-            var label = Text(names[i], home ? 16 : 15, i == tab ? Deep : Cream, true);
+            var size = home ? dockSize : 53;
+            Control icon = i == LandmarkIcon.Friends ? expressSign = new ExpressSign(size) : new LandmarkIcon(i, size);
+            var label = Text(DockNames[i], home ? 16 : 15, i == tab ? Deep : Cream, true);
             label.HorizontalAlignment = HorizontalAlignment.Center;
             var sign = FrameBox(label, i == tab ? "coin" : "sign");
             sign.Width = home ? Math.Min(dockSize, 86) : 78;
@@ -106,13 +111,16 @@ internal partial class TrainWindow
             key.VerticalAlignment = VerticalAlignment.Top;
             key.IsHitTestVisible = false;
             var content = new Grid { Children = { landmark, key } };
-            var button = Btn(content, page == 1 ? BrowseMap : () => Switch(page), "landmark");
-            AutomationProperties.SetName(button, names[i]);
+            var button = Btn(content, page == LandmarkIcon.Friends ? OpenExpress :
+                page == 1 ? BrowseMap : () => Switch(page), "landmark");
+            AutomationProperties.SetName(button, DockNames[i]);
             AutomationProperties.SetAcceleratorKey(button, $"Ctrl+{number.Text}");
             button.Padding = new Thickness(2, 2, home ? 2 : 0, 0);
-            Grid.SetColumn(button, home ? i - 1 : i);
+            Grid.SetColumn(button, i - first);
             Rail.Children.Add(button);
+            if (i == LandmarkIcon.Friends) expressButton = button;
         }
+        UpdateExpressSign();
     }
 
     private Control Home()
@@ -157,6 +165,19 @@ internal partial class TrainWindow
         return pass;
     }
 
+    // The station illustration gives up space before the ticket actions do.
+    private static Grid IllustratedTicket(Control picture, Control info, int maxWidth)
+    {
+        var columns = Side("*,*", 14, new Viewbox
+        {
+            Child = picture, StretchDirection = StretchDirection.DownOnly,
+            VerticalAlignment = VerticalAlignment.Center
+        }, info);
+        columns.ColumnDefinitions[0].MaxWidth = maxWidth;
+        columns.ColumnDefinitions[1].MinWidth = 184;
+        return columns;
+    }
+
     private Control LoadIcons(int passengers, double freight) =>
         Row(13, Row(4, new Pixel("passenger", 25), Text($"{passengers}/{Game.Seats}", 13, "Ink", true)),
             Row(4, new Pixel("cargo", 25), Text($"{freight:0.#}/{Game.Capacity:0.#} 吨", 13, "Ink", true)));
@@ -194,7 +215,7 @@ internal partial class TrainWindow
         var stats = Row(12, first, Text($"{ticket.Path.Length - 1} 站   {Clock(ticket.Seconds)}", 13, "Muted"));
         var info = Col(6, heading, new Viewbox { Child = stats, Height = 20, HorizontalAlignment = HorizontalAlignment.Left,
             StretchDirection = StretchDirection.DownOnly }, Row(10, details, manual));
-        var main = Side("Auto,*", 18, picture, info);
+        var main = IllustratedTicket(picture, info, 144);
         var launch = Btn(Row(10, new Pixel("go", 24), Text("发车", 21, Deep, true)), StartPlan, "go", "发车");
         launch.HorizontalAlignment = HorizontalAlignment.Stretch;
         launch.Height = 44;
@@ -272,7 +293,8 @@ internal partial class TrainWindow
         var mode = Game.Stopping ? "待停车" : Game.PendingRoute != null ? "待换线" : Game.Repeat ? "自动循环" : "自动单程";
         var plan = Game.Manual ? DeskButton(Row(5, new Pixel("map", 21), Text("路线图 ›", 14, "Green", true)), BrowseMap, "查看路线图", "ink") :
             DeskButton(Row(5, new Pixel("map", 21), Text("更改路线 ›", 14, "Green", true)), EditRoute, "更改路线", "ink");
-        var header = Side("*,Auto", 8, title, plan);
+        var header = Side("*,Auto", 8, new Viewbox { Child = title, Height = 32,
+            HorizontalAlignment = HorizontalAlignment.Left, StretchDirection = StretchDirection.DownOnly }, plan);
         var load = new Viewbox { Child = LoadIcons(Game.People, Game.Tons), Height = 25,
             StretchDirection = StretchDirection.DownOnly, HorizontalAlignment = HorizontalAlignment.Left };
         var due = Row(5, Text("下站", 13, "Muted"), Price("coin", Game.NextFare), Text("订单 ›", 14, "Green", true));

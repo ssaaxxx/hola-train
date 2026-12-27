@@ -63,7 +63,7 @@
     </ResourceDictionary>
   </Window.Resources>
   <Window.Styles>
-    <Style Selector="Grid#Rail:not(.shortcuts) game|Bezel.keycap">
+    <Style Selector="Grid#Rail:not(.shortcuts) game|Bezel.keycap, Grid#Rail.shortcuts game|Bezel.dock-status">
       <Setter Property="IsVisible" Value="False"/>
     </Style>
     <Style Selector="ToolTip">

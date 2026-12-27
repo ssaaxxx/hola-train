@@ -12,6 +12,9 @@ internal sealed class CloudSchedule(Random random)
 {
     private const int CheckpointSeconds = 4 * 3600;
     private const int CheckpointSpreadSeconds = 120;
+    // Stagger open stations across the first third of a 30-minute stop.
+    private const int StationSeconds = 9 * 60;
+    private const int StationSpreadSeconds = 60;
     private const int WakeSpreadSeconds = 8;
     private const int InitialRetrySeconds = 30;
     private const int MaxRetrySeconds = 300;
@@ -22,11 +25,16 @@ internal sealed class CloudSchedule(Random random)
     internal bool Reopen { get; private set; }
     internal double DueAt { get; private set; } = double.PositiveInfinity;
 
-    internal void Accepted(double now)
+    internal void Accepted(double now, double? stationSince = null, double? returnsIn = null)
     {
         backoffStep = 0;
         Reopen = false;
         DueAt = now + CheckpointSeconds + (random.NextDouble() * 2 - 1) * CheckpointSpreadSeconds;
+        // Other commands do not fetch visits. They must not keep delaying a station check.
+        if (stationSince is { } at)
+            DueAt = Math.Min(DueAt, at + StationSeconds + (random.NextDouble() * 2 - 1) * StationSpreadSeconds);
+        if (returnsIn is { } remaining)
+            DueAt = Math.Min(DueAt, now + Math.Max(0, remaining) + 2);
     }
 
     internal void Failed(double now)
@@ -109,6 +117,7 @@ internal partial class TrainWindow
         mapTrain = null;
         mapTime = null;
         account = null;
+        office = null;
         session = null;
         sessionVersion = 0;
         connected = loginRequired = reconnectDispatch = false;
@@ -166,8 +175,14 @@ internal partial class TrainWindow
     private void TickSession()
     {
         OnSessionTick();
+        if (office != null && Rail.IsVisible && !Mask.IsVisible) UpdateExpressSign();
         if (session == null || cloudBusy || loginRequired || previous < contacts.DueAt) return;
-        if (contacts.Reopen || !Game.Idle && !Active.Paused && !DispatchDialog)
+        if (!contacts.Reopen && (office?.Open == true || office?.Visits.Any(t => !t.Inbound && !t.Paid) == true))
+        {
+            if (arrivalsBody != null) OpenOffice(1);
+            else if (!Mask.IsVisible) _ = RefreshCloudAsync(checkpoint: true);
+        }
+        else if (contacts.Reopen || !Game.Idle && !Active.Paused && !DispatchDialog)
             _ = RefreshCloudAsync(checkpoint: !contacts.Reopen);
     }
 
@@ -220,6 +235,7 @@ internal partial class TrainWindow
             var result = await Cloud.SendAsync(owner.Binding, request, lifetime.Token);
             if (closed) return false;
             var state = ReadState(result);
+            var confirmed = result.Office;
             // Opening consumes the old version even if the previous packet never arrived.
             // Only then may we query its receipt without placing a delayed order.
             if (Profile.Pending.TryGetValue(owner.Binding, out var pending))
@@ -233,6 +249,7 @@ internal partial class TrainWindow
                 recoveryMessage = result.Error ?? "上次操作已确认";
             }
             account = owner;
+            RememberOffice(result.Office ?? confirmed, result.ServerTime);
             AcceptState(state, result.Version);
             if (Profile.CloudBinding != owner.Binding || recoveryMessage != null || saveFailed)
             {
@@ -263,6 +280,7 @@ internal partial class TrainWindow
             var result = await Cloud.SendAsync(binding, command, lifetime.Token);
             if (closed) return false;
             var state = ReadState(result, command);
+            if (result.Office != null) RememberOffice(result.Office, result.ServerTime);
             AcceptState(state, result.Version);
             Profile.Pending.Remove(binding);
             Save();
@@ -291,7 +309,8 @@ internal partial class TrainWindow
                 result.ReceiptVersion <= result.Version && result.ReceiptTime != default &&
                 (command == null || result.Error != null || result.ReceiptVersion == command.ExpectedVersion + 1) &&
                 JsonSerializer.Deserialize<TrainState>(result.State) is { } state && state.Saved == result.ServerTime &&
-                state.Valid() && state.LastTrip?.Valid() != false) return state;
+                state.Valid() && state.LastTrip?.Valid() != false && ValidOffice(result.Office) &&
+                ConfirmedVisit(result, command)) return state;
         }
         catch (Exception ex) when (ex is JsonException or ArgumentException or InvalidOperationException or
             NullReferenceException or IndexOutOfRangeException or OverflowException) { }
@@ -309,7 +328,9 @@ internal partial class TrainWindow
         loginRequired = reconnectDispatch = false;
         previous = watch.Elapsed.TotalSeconds;
         projectionUntil = previous + Game.OfflineHours * 3600;
-        contacts.Accepted(previous);
+        var traveling = office?.Visits.FirstOrDefault(t => !t.Inbound && !t.Paid);
+        contacts.Accepted(previous, office?.Open == true ? officeTick : null,
+            traveling == null ? null : (traveling.Returns - StationTime).TotalSeconds);
         // This is the last confirmed state, before the visual projection advances.
         milestones = TrainGame.Milestones(state.Game);
         ReceivedState(state);
