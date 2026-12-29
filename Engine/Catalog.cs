@@ -12,6 +12,7 @@ public sealed partial class TrainGame
     internal const int MaxSlots = StartingSlots + MaxUpgradeLevel;
     internal const int DecitonsPerTon = 10;
     internal const int LettersPerTon = DecitonsPerTon;
+    private const int DiningBonusPercent = 15;
     private const int InitialStockMinutes = 12, ExtendedStockMinutes = 15;
     public static readonly City[] Cities =
     [
@@ -53,7 +54,7 @@ public sealed partial class TrainGame
         new("重载货车", 0, 60, 28, 65000, 9, "专运松木、铁矿与石材"),
         new("冷藏车", 0, 20, 19, 100000, 10, "仅承运生鲜，运价 ×2"),
         new("邮政车", 0, 10, 12, 45000, 14, $"每吨 {LettersPerTon} 件邮件，运价 ×3.2"),
-        new("餐车", 0, 0, 20, 600000, 21, "相邻客车票价 +15%"),
+        new("餐车", 0, 0, 20, 600000, 21, $"全列客车票价 +{DiningBonusPercent}%（独立计算）"),
         new("科研车", 0, 0, 22, 800000, 29, "科技点 +25%")
     ];
     public static readonly Technology[] Technologies =

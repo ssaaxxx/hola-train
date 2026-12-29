@@ -245,6 +245,7 @@ public sealed partial class TrainGame
     private void PriceNewOrders(int first, bool hasMixedLoad)
     {
         bool mixed = Research.Contains(19) && hasMixedLoad;
+        int passengerPercent = Cars.Contains(DiningCar) ? 100 + DiningBonusPercent : 100;
         bool express = Flagship == Express && FlagshipCondition(Express) == null;
         bool industrial = Flagship == Industrial && FlagshipCondition(Industrial) == null;
         bool tour = Flagship == Tour && FlagshipCondition(Tour) == null;
@@ -257,7 +258,7 @@ public sealed partial class TrainGame
         for (int i = first; i < orders.Length; i++)
         {
             ref var batch = ref orders[i];
-            int index = batch.CarIndex, model = Cars[index];
+            int model = Cars[batch.CarIndex];
             int distance = FareDistance(Station, batch.To);
             bool passenger = batch.People > 0;
             long units = OrderTenths(batch, distance);
@@ -268,18 +269,20 @@ public sealed partial class TrainGame
             int bonus = (mixed ? 4 : 0) + (industrial && !passenger ? 12 : 0);
             if (passenger)
             {
-                if (index > 0 && Cars[index - 1] == DiningCar || index + 1 < Cars.Count && Cars[index + 1] == DiningCar) bonus += 15;
                 if (fast) bonus += 6;
                 if (model == LuxuryCar && Research.Contains(20)) bonus += 10;
                 if (express && model is LuxuryCar or SleeperCar) bonus += 15;
                 if (scenic && (Scenic(Station) || Scenic(batch.To))) bonus += 5;
             }
             int price = 100 + Math.Min(30, bonus) - (Flagship == Laboratory || industrial && passenger ? 10 : 0);
+            // Dining applies to the whole passenger fare after the cap and any
+            // flagship penalty. Keep both percentages exact until the final rounding.
+            int priceBasisPoints = price * (passenger ? passengerPercent : 100);
             int science = lab + (distance >= 100 && longHaul ? 10 : 0)
                 + (model is ChillerCar or PostalCar && Research.Contains(23) ? 20 : 0);
             batch = batch with
             {
-                FareTicks = RoundTicks(units * (14 + Levels[passenger ? 4 : 5]) * factorTenths * price, 10_000),
+                FareTicks = RoundTicks(units * (14 + Levels[passenger ? 4 : 5]) * factorTenths * priceBasisPoints, 1_000_000),
                 ScienceTicks = RoundTicks(units * (100 + Math.Min(60, science)), 1000),
                 Tour = tour
             };

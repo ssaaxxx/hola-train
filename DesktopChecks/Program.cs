@@ -95,6 +95,14 @@ internal static class DesktopChecks
             await Click("本机开发服");
             await Shot("save");
             await SyncProgress();
+            await Click("车库");
+            await Click("车厢仓库");
+            await Click("餐车");
+            await Shot("dining");
+            var effect = w.GetVisualDescendants().OfType<TextBlock>().Single(t =>
+                t.IsEffectivelyVisible && t.Text == "全列客车票价 +15%（独立计算）");
+            if (effect.TextLayout.TextLines.Any(line => line.HasCollapsed))
+                throw new Exception("Dining car effect is truncated");
             await Click("路线图");
             await Click("规划路线");
             await Click("选择松林镇");

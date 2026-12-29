@@ -11,6 +11,8 @@ internal static class EconomyAudit
         FirstStock();
         StationDemand();
         Arrivals();
+        Dining();
+        DiningExpress();
         Flagships();
     }
 
@@ -206,6 +208,68 @@ internal static class EconomyAudit
         empty.Advance(empty.ToArrival);
         Check(empty.LastDelivery is { Coins: 0, SurveyPoints: 5, Points: 5 } && empty.Log[0].Contains("首访"),
             "empty first visit is not silent");
+    }
+
+    private static void Dining()
+    {
+        var g = new TrainGame { Research = [21], MoneyTicks = 500_000_000 };
+        g.Levels[1] = 2;
+        Ok(g.BuyCar(0));
+        Ok(g.BuyCar(8));
+        Ok(g.SetCars([0, 1, 0]));
+        Check(g.Preview("A", false).Fare == 475, "owning an unmounted dining car gives no bonus");
+        Ok(g.SetCars([8, 0, 1, 0]));
+        g.Research.Add(TrainGame.Laboratory);
+        Ok(g.ToggleFlagship(TrainGame.Laboratory));
+        Check(g.PreviewDispatch('A', [new('A', "passenger", 25)]).Fare == 95 * .90m * 1.15m,
+            "dining multiplies the fare after the laboratory penalty");
+        Ok(g.ToggleFlagship(TrainGame.Laboratory));
+        var quote = g.Preview("A", false);
+        Ok(g.SetRoute("A", false));
+        var coaches = g.Manifest.Where(b => b.People > 0).ToArray();
+        Check(coaches.Length == 2 && coaches.All(b => b.Fare == 152 * 1.15m && b.Science == 1.52m),
+            "both adjacent and distant coaches receive dining service without extra science");
+        Check(g.Manifest.Single(b => b.Tons > 0) is { Fare: 171, Science: 1.71m } &&
+            g.NextFare == 520.6m && quote is { Fare: 520.6m, FirstFare: 520.6m },
+            "dining leaves freight unchanged and quotes the full passenger fare");
+
+        // A legacy departure sold the distant coach at the regular price.
+        g.Advance(g.Remaining);
+        int distant = g.Manifest.FindIndex(b => b.CarIndex == 3);
+        g.Manifest[distant] = g.Manifest[distant] with { Fare = 152 };
+        var old = JsonSerializer.Deserialize<TrainGame>(JsonSerializer.Serialize(g))!;
+        Check(old.Valid() && old.Moving && old.NextFare == 497.8m, "restore booked dining fares");
+        old.Advance(old.ToArrival);
+        Check(old.LastDelivery is { Coins: 497.8m, OrderPoints: 4.75m } && old.Preview("C", false).Fare == 520.6m,
+            "settle legacy fares unchanged and apply train-wide dining from the next departure");
+
+        old.Levels[0] = old.Levels[2] = 14;
+        old.Research.Add(15);
+        Ok(old.Dispatch('C', [new('C', "passenger", 3)]));
+        // 3 × 38 × 28 × 1.06 × 1.15 = 3891.048 ticks. Rounding before dining yields 3892.
+        Check(old.Manifest.Single().FareTicks == 3891, "round only after applying dining");
+    }
+
+    private static void DiningExpress()
+    {
+        var g = new TrainGame { Km = 2_500_000, Station = 'K', Next = 'K', Route = "K", Visited = ['K'],
+            Research = [7, 8, 15, 19, 20, 21, 26, 30], MoneyTicks = 500_000_000 };
+        g.Levels[0] = g.Levels[2] = 14;
+        g.Levels[1] = 3;
+        foreach (int car in new[] { 2, 3, 4, 8 }) Ok(g.BuyCar(car));
+        Ok(g.SetCars([8, 4, 3, 2, 1]));
+        Ok(g.ToggleFlagship(30));
+        TrainLoad[] load = [new('L', "passenger", 40), new('L', "vip", 20), new('L', "freight", 1)];
+        var quote = g.PreviewDispatch('L', load);
+        Ok(g.Dispatch('L', load));
+        decimal Fare(int index) => g.Manifest.Single(b => b.CarIndex == index).Fare;
+        Check(Fare(1) == 540 * 1.30m * 1.15m && Fare(2) == 480 * 1.30m * 1.15m &&
+            Fare(3) == 100 * 1.15m * 1.15m && Fare(4) == 15 * 1.04m,
+            "cap express and other ticket bonuses before dining, including on distant luxury and double-deck cars");
+        Check(quote.Fare == g.NextFare && quote.Fare == quote.FirstFare, "manual dining quote matches departure");
+        g.Advance(g.ToArrival);
+        Check(g.LastDelivery is { OrderPoints: 6.15m } && g.LastDelivery.Coins == quote.Fare,
+            "manual delivery honors the quoted fares and ordinary research points");
     }
 
     private static void Flagships()
